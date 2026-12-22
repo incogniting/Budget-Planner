@@ -1,3 +1,15 @@
+@font-face {font-family:'DM Sans';src:url('fonts/dm-sans.woff2') format('woff2');font-weight:100 1000;font-display:swap}
+@font-face {font-family:'Syne';src:url('fonts/syne.woff2') format('woff2');font-weight:400 800;font-display:swap}
+@font-face {font-family:'Space Grotesk';src:url('fonts/space-grotesk.woff2') format('woff2');font-weight:300 700;font-display:swap}
+@font-face {font-family:'Inter';src:url('fonts/inter.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'Raleway';src:url('fonts/raleway.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'Outfit';src:url('fonts/outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'Geist Mono';src:url('fonts/geist-mono.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'Geist';src:url('fonts/geist.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face {font-family:'Sora';src:url('fonts/sora.woff2') format('woff2');font-weight:100 800;font-display:swap}
+@font-face {font-family:'Plus Jakarta Sans';src:url('fonts/plus-jakarta-sans.woff2') format('woff2');font-weight:200 800;font-display:swap}
+@font-face {font-family:'Quicksand';src:url('fonts/quicksand.woff2') format('woff2');font-weight:300 700;font-display:swap}
+@font-face {font-family:'Nunito';src:url('fonts/nunito.woff2') format('woff2');font-weight:200 1000;font-display:swap}
 /* Shared dashboard palette */
 body.signed-in {
     --bg:#090f19; --surface:#111b29; --surface-2:#182535; --text:#f4f7fc;
@@ -11,10 +23,10 @@ body.signed-in.light-mode {
     --rail:#fafcfd; --wash:#d4f7e9; color-scheme:light;
 }
 .signed-in #publicHeader,.signed-in [hidden],.mobileBrand,#mobileAdd { display:none!important }
-.shell { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; display:grid; grid-template-columns:clamp(212px,20vw,262px) minmax(0,1fr); min-height:100dvh; letter-spacing:-.02em }
+.shell { font-family:var(--font-body); display:grid; grid-template-columns:clamp(212px,20vw,262px) minmax(0,1fr); min-height:100dvh; letter-spacing:-.02em }
 .shell button { appearance:none; font:inherit; color:inherit; background:none; border:0; cursor:pointer; letter-spacing:inherit }
 .shell :focus-visible { outline:2px solid var(--mint); outline-offset:2px }
-.shell h2 { font:700 21px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; letter-spacing:-.035em; margin:0 }
+.shell h2 { font:700 21px/1.25 var(--font-head); letter-spacing:-.035em; margin:0 }
 .shell .glyph { width:23px; height:23px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; display:block; flex:none }
 .rail { height:100dvh; position:sticky; top:0; display:flex; flex-direction:column; background:var(--rail); border-right:1px solid var(--border); padding:42px 17px 25px }
 .brand { display:flex; gap:12px; align-items:center; font-weight:730; letter-spacing:-.045em; font-size:21px; padding:0 8px }
@@ -168,12 +180,12 @@ body.signed-in.light-mode {
 @media(max-width:920px){.signed-in[data-view=profile] .topline { margin:0 0 10px } }
 @media(min-width:921px) and (max-height:510px){.rail{overflow-y:auto}#primaryNav{margin-top:12px}}
 
-[data-view=home] .bankPick,.monthSteps {display:none}
-[data-view=home] .monthSteps,.yearRow {display:flex;align-items:center;gap:6px}
+[data-view=home] .bankPick {display:none}
+.yearRow {display:flex;align-items:center;gap:6px}
 #period {padding:0;font-size:clamp(22px,2.3vw,34px);font-weight:700;letter-spacing:-.04em;text-align:left;min-height:44px}
-.monthSteps button,#monthDialog button {display:grid;place-items:center;min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font:inherit}
-.monthSteps button:hover,#monthDialog button:hover,.accountList button:hover {background:var(--surface-2)}
-#monthDialog {margin:auto;width:min(92vw,364px);padding:18px;max-height:86dvh;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#monthDialog button {display:grid;place-items:center;min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font:inherit}
+#monthDialog button:hover,.accountList button:hover {background:var(--surface-2)}
+#monthDialog {margin:auto;width:min(92vw,364px);padding:18px;max-height:86dvh;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:22px;font:16px var(--font-body)}
 #monthDialog::backdrop {background:#05142199}
 #monthDialog .glyph {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .yearRow {justify-content:space-between;font-size:20px}
@@ -211,3 +223,5 @@ body.signed-in.light-mode {
   #syncPanel {padding:16px}
   .profileHeading {gap:10px}
 }
+
+#period {font-family:var(--font-head)}

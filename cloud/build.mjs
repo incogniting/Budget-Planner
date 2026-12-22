@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 fs.mkdirSync('public',{recursive:true});
+fs.cpSync('../fonts','public/fonts',{recursive:true});
 for(const name of ['about.html','contact.html','profile.js','script.js','style.css','inbox.js','dashboard.js','dashboard.css','nacl-fast.min.js','secure.js','sync.js','index.html']){
     const original=name==='sync.js'?fs.readFileSync(name,'utf8'):name==='contact.html'?execFileSync('git',['show','HEAD:contact.html'],{encoding:'utf8'}):fs.readFileSync('../'+name,'utf8');
     let s=original.replace(/<link [^>]*https:\/\/[^>]*>/g,'');
