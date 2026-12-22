@@ -6,8 +6,6 @@ fs.mkdirSync('public',{recursive:true});
 for(const name of ['index.html','about.html','contact.html','profile.js','script.js','style.css','inbox.js']){
     const original=name==='contact.html'?execFileSync('git',['show','HEAD:contact.html'],{encoding:'utf8'}):fs.readFileSync('../'+name,'utf8');
     let s=original.replace(/<link [^>]*https:\/\/[^>]*>/g,'');
-    if(name==='script.js') s=s.replace('pass.length<6','pass.length<16')
-        .replace('6 characters','16 characters').replace('6자 이상','16자 이상');
     if(name.endsWith('.html')) s=s.replace(/<script>([\s\S]*?)<\/script>/g,(_,js)=>{
         fs.writeFileSync('public/'+name+'.js',js);
         return '<script src="/'+name+'.js"></script>';

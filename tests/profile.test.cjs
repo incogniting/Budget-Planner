@@ -65,11 +65,11 @@ test("dashboard boots, registers and opens an encrypted profile",async()=>{
     browser.window=browser;
     browser.addEventListener=noop;
     vm.runInContext(read("profile.js")+"\n"+app,browser);
-    element("regUser").value="demo123";
-    element("regPass").value=element("regPass2").value="Test123!";
+    element("regUser").value="Demo User";
+    element("regPass").value=element("regPass2").value="a long phrase";
     await browser.register();
-    assert.equal(vm.runInContext("getSession()",browser),"demo123");
-    browser.showApp("demo123");
+    assert.equal(vm.runInContext("getSession()",browser),"Demo User");
+    browser.showApp("Demo User");
 });
 
 test("static host fallback offers an addressed draft without claiming delivery",async()=>{

@@ -17,7 +17,7 @@ Wait for both the upload and secret installation. The first deployment rejects r
 
 ## iPhone
 
-1. Open the production URL in Safari, tap Share and Add to Home Screen. Launch from the icon before registering a KRW profile. Use a unique generated password of at least 16 characters. Use Face ID to lock the app if your iOS version offers that option.
+1. Open the production URL in Safari, tap Share and Add to Home Screen. Launch from the icon before registering a KRW profile. Use a unique generated password of at least 12 characters. Use Face ID to lock the app if your iOS version offers that option.
 2. In a private Windows terminal in this folder run `node setup.cjs write` for the submit token. Keep this token only in your personal shortcut. Do not share the shortcut or paste keys into chat. Close the terminal after use.
 3. Duplicate the tested Shinhan Shortcut. Keep extraction. For testing use literal Text 12,500원. Add URL with the production address followed by /inbox.php. Add Get Contents of URL with method POST and header Authorization set to Bearer followed by one space and the submit token. Choose JSON and add two Text fields, source set to Shinhan and amount set to the test text. Preview the response using Quick Look. A successful test contains queued=true.
 4. Open iPhone Inbox. Use `node setup.cjs read` privately on the PC to retrieve the separate review token. Enter it only on the real dashboard, never in the shortcut. Check for ₩12,500 and discard the test. The dashboard forgets this token after reload. Save it in a password manager.
