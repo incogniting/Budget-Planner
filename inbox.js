@@ -17,9 +17,8 @@ async function inboxRequest(action, id) {
         headers:{"Content-Type":"application/json", Authorization:"Bearer " + inboxKey},
         body:JSON.stringify({action,id})
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    return result;
+    if (!response.ok) throw Object.assign(new Error(), {status:response.status});
+    return response.json();
 }
 
 async function runInbox(work) {
@@ -28,8 +27,14 @@ async function runInbox(work) {
     phoneDialog.querySelectorAll("button").forEach(btn => btn.disabled = true);
     try {
         await work();
-    } catch {
-        statusLine.textContent = "Sync failed. Check the PHP host and read token, then reload the inbox.";
+    } catch (error) {
+        if ([401,403,422].includes(error.status)) {
+            statusLine.textContent = "Read token rejected. Use the dashboard read token from this PC, not the Shortcut token or your password.";
+        } else if (error.status) {
+            statusLine.textContent = "Inbox unavailable (HTTP " + error.status + "). Try again later.";
+        } else {
+            statusLine.textContent = "Couldn’t finish syncing. Check your connection and reopen the inbox.";
+        }
         reviewForm.hidden = true;
         inboxField("connectInbox").hidden = false;
         inboxKey = "";
@@ -66,9 +71,14 @@ async function loadCapture() {
 
 inboxField("connectInbox").onsubmit = event => {
     event.preventDefault();
-    inboxKey = inboxField("inboxToken").value.trim();
+    inboxKey = inboxField("inboxToken").value.trim().replace(/^Bearer\s+/i,"").replace(/\s/g,"").toLowerCase();
     inboxField("inboxToken").value = "";
-    runInbox(loadCapture);
+    if (!/^[a-f0-9]{64}$/.test(inboxKey)) {
+        inboxKey = "";
+        statusLine.textContent = "Paste the full 64-character read token from your PC.";
+        return;
+    }
+    return runInbox(loadCapture);
 };
 
 async function finishCapture(add) {

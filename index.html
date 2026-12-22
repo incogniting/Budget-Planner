@@ -524,7 +524,8 @@
     <h2>iPhone Inbox</h2>
     <p>Review won transactions before adding them to this profile.</p>
     <form id="connectInbox">
-        <label>Dashboard read token<input type="password" required autocomplete="off" id="inboxToken"></label>
+        <label>Dashboard read token<input type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" id="inboxToken"></label>
+        <p>Paste the 64 characters from <code>node setup.cjs read</code>. Keep the write token in Shortcuts.</p>
         <button class="btn-tool">Load inbox</button>
     </form>
     <p role="status" id="inboxStatus"></p>
