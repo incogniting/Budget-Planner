@@ -14,8 +14,8 @@ const LANG = {
         errNoUser:"Please enter your username.",errNoPass:"Please enter your password.",
         errUserNotFound:"Username not found.",errWrongPass:"Incorrect password.",
         errFillAll:"Please fill in all fields.",
-        errUserFormat:"Username must be at least 3 characters and contain letters and numbers only (no spaces or symbols).",
-        errPassFormat:"Password must be at least 6 characters and contain at least one letter, one number, and one special character (e.g. @, #, !).",
+        errUserFormat:"Use a name in any language. Spaces, numbers and . _ @ - are welcome.",
+        errPassFormat:"Use at least 12 characters. Spaces are welcome.",
         errPassMatch:"Passwords do not match.",errUserTaken:"Username already taken.",
         errLocked:"Too many attempts. Try again in",errLockedSec:"seconds.",
         income:"Income",expenses:"Expenses",bills:"Bills",savings:"Savings",debt:"Debt",
@@ -66,8 +66,8 @@ const LANG = {
         errNoUser:"사용자 이름을 입력하세요.",errNoPass:"비밀번호를 입력하세요.",
         errUserNotFound:"사용자 이름을 찾을 수 없습니다.",errWrongPass:"비밀번호가 올바르지 않습니다.",
         errFillAll:"모든 항목을 입력하세요.",
-        errUserFormat:"사용자 이름은 3자 이상이며 문자와 숫자만 포함해야 합니다.",
-        errPassFormat:"비밀번호는 6자 이상이며 문자, 숫자, 특수문자를 포함해야 합니다 (예: @, #, !).",
+        errUserFormat:"모든 언어의 이름, 숫자, 공백 및 . _ @ - 기호를 사용할 수 있습니다.",
+        errPassFormat:"비밀번호는 12자 이상으로 입력하세요. 공백도 사용할 수 있습니다.",
         errPassMatch:"비밀번호가 일치하지 않습니다.",errUserTaken:"이미 사용 중인 사용자 이름입니다.",
         errLocked:"시도 횟수 초과. 다시 시도하세요:",errLockedSec:"초 후.",
         income:"수입",expenses:"지출",bills:"청구서",savings:"저축",debt:"부채",
@@ -126,6 +126,8 @@ function updateCurrencySymbols() {
 }
 
 function applyLanguage() {
+    hidePasswords();
+    document.getElementById("passwordHint").textContent = t("errPassFormat");
     const s = (id, txt) => { const el=document.getElementById(id); if(el) el.textContent=txt; };
     const p = (id, txt) => { const el=document.getElementById(id); if(el) el.placeholder=txt; };
     // Nav
@@ -251,6 +253,7 @@ async function unlock(user, pass, err) {
 let loginAttempts=parseInt(localStorage.getItem("bp_login_attempts")||"0"), lockUntil=parseInt(localStorage.getItem("bp_lock_until")||"0");
 
 function switchTab(tab) {
+    hidePasswords();
     document.getElementById("loginForm").style.display    = tab==="login"?"block":"none";
     document.getElementById("registerForm").style.display = tab==="register"?"block":"none";
     document.getElementById("tabLogin").classList.toggle("active", tab==="login");
@@ -258,7 +261,7 @@ function switchTab(tab) {
 }
 
 async function login() {
-    const user=document.getElementById("loginUser").value.trim();
+    const user=document.getElementById("loginUser").value.trim().normalize("NFC");
     const pass=document.getElementById("loginPass").value;
     const err=document.getElementById("loginErr");
     err.style.display="none";
@@ -267,7 +270,7 @@ async function login() {
     if (!user)        { showAuthErr(err,t("errNoUser")); return; }
     if (!pass)        { showAuthErr(err,t("errNoPass")); return; }
     const users=getUsers();
-    if (!users[user]) { loginAttempts++; checkLock(err); showAuthErr(err,t("errUserNotFound")); return; }
+    if (!Object.hasOwn(users,user)) { loginAttempts++; checkLock(err); showAuthErr(err,t("errUserNotFound")); return; }
     const stored = users[user];
     const legacy = typeof stored === "string" && /^[a-f0-9]{64}$/.test(stored);
     const match = legacy ? stored === await legacyDigest(pass)
@@ -297,19 +300,20 @@ function checkLock(err) {
 }
 
 async function register() {
-    const user=document.getElementById("regUser").value.trim();
+    const user=document.getElementById("regUser").value.trim().normalize("NFC");
     const pass=document.getElementById("regPass").value;
     const pass2=document.getElementById("regPass2").value;
     const err=document.getElementById("registerErr");
     err.style.display="none";
     const errs=[];
     if (!user||!pass) { showAuthErr(err,t("errFillAll")); return; }
-    if (user.length<3||!/[a-zA-Z]/.test(user)||!/[0-9]/.test(user)||!/^[a-zA-Z0-9]+$/.test(user)) errs.push(t("errUserFormat"));
-    if (pass.length<6||!/[a-zA-Z]/.test(pass)||!/[0-9]/.test(pass)||!/[^a-zA-Z0-9]/.test(pass)) errs.push(t("errPassFormat"));
+    if (!/^[\p{L}\p{M}\p{N} ._@-]+$/u.test(user) || !/[\p{L}\p{N}]/u.test(user) ||
+        user.endsWith("_debtPayments") || user === "__proto__") errs.push(t("errUserFormat"));
+    if (Array.from(pass).length < 12 || !pass.trim()) errs.push(t("errPassFormat"));
     if (pass!==pass2) errs.push(t("errPassMatch"));
     if (errs.length) { showAuthErr(err,errs.join(" ")); return; }
     const users=getUsers();
-    if (users[user]) { showAuthErr(err,t("errUserTaken")); return; }
+    if (Object.hasOwn(users,user)) { showAuthErr(err,t("errUserTaken")); return; }
     users[user]=await hashPassword(pass);
     saveUsers(users);
     await unlock(user, pass, err);
@@ -994,11 +998,33 @@ function goHome() { getSession()?showPage("dashboard"):showPublicPage("login"); 
 // ════════════════════════════════════════════
 //  PASSWORD TOGGLE
 // ════════════════════════════════════════════
-function togglePass(inputId,btn) {
-    const input=document.getElementById(inputId);
-    if(input.type==="password") { input.type="text"; btn.classList.add("visible"); btn.innerHTML=`<svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`; }
-    else { input.type="password"; btn.classList.remove("visible"); btn.innerHTML=`<svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`; }
+function setPasswordVisibility(btn, visible) {
+    const input = document.getElementById(btn.getAttribute("aria-controls"));
+    const start = input.selectionStart, end = input.selectionEnd;
+    if ((input.type === "text") !== visible) {
+        input.type = visible ? "text" : "password";
+        if (document.activeElement === input) input.setSelectionRange(start, end);
+    }
+    const action = currentLang === "ko" ? (visible ? "숨기기" : "보기") : (visible ? "Hide" : "Show");
+    btn.setAttribute("aria-pressed", String(visible));
+    btn.setAttribute("aria-label", currentLang === "ko" ? "비밀번호 " + action : action + " password");
+    btn.querySelector("span").textContent = action;
 }
+
+function hidePasswords() {
+    document.querySelectorAll(".eye-btn").forEach(btn => setPasswordVisibility(btn, false));
+}
+
+document.querySelectorAll(".eye-btn").forEach(btn => {
+    btn.addEventListener("pointerdown", event => {
+        if (document.activeElement?.id === btn.getAttribute("aria-controls")) event.preventDefault();
+    });
+    btn.addEventListener("click", () => {
+        const input = document.getElementById(btn.getAttribute("aria-controls"));
+        setPasswordVisibility(btn, input.type === "password");
+    });
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) hidePasswords(); });
 
 // ════════════════════════════════════════════
 //  ANIMATED BACKGROUND CANVAS

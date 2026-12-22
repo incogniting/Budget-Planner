@@ -59,14 +59,14 @@
         <div id="loginForm">
             <div class="field">
                 <label id="lblLoginUser">Username</label>
-                <input type="text" id="loginUser" placeholder="Enter your username" onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
+                <input type="text" id="loginUser" name="loginUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your username" onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
             </div>
             <div class="field">
                 <label id="lblLoginPass">Password</label>
                 <div class="pass-wrap">
-                    <input type="password" id="loginPass" placeholder="Enter your password" onkeydown="if(event.key==='Enter')login()">
-                    <button type="button" class="eye-btn" onclick="togglePass('loginPass',this)" tabindex="-1">
-                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <input type="password" id="loginPass" name="loginPass" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your password" onkeydown="if(event.key==='Enter')login()">
+                    <button type="button" class="eye-btn" aria-controls="loginPass" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M2 2L22 22"/></svg><span>Show</span>
                     </button>
                 </div>
             </div>
@@ -77,26 +77,27 @@
         <div id="registerForm" style="display:none">
             <div class="field">
                 <label id="lblRegUser">Username</label>
-                <input type="text" id="regUser" placeholder="Choose a username">
+                <input type="text" id="regUser" name="regUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Choose a username">
             </div>
             <div class="field">
                 <label id="lblRegPass">Password</label>
                 <div class="pass-wrap">
-                    <input type="password" id="regPass" placeholder="Choose a password">
-                    <button type="button" class="eye-btn" onclick="togglePass('regPass',this)" tabindex="-1">
-                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <input type="password" id="regPass" aria-describedby="passwordHint" name="regPass" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Choose a password">
+                    <button type="button" class="eye-btn" aria-controls="regPass" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M2 2L22 22"/></svg><span>Show</span>
                     </button>
                 </div>
             </div>
             <div class="field">
                 <label id="lblRegPass2">Confirm Password</label>
                 <div class="pass-wrap">
-                    <input type="password" id="regPass2" placeholder="Repeat your password">
-                    <button type="button" class="eye-btn" onclick="togglePass('regPass2',this)" tabindex="-1">
-                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <input type="password" id="regPass2" name="regPass2" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Repeat your password">
+                    <button type="button" class="eye-btn" aria-controls="regPass2" aria-label="Show password" aria-pressed="false">
+                        <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M2 2L22 22"/></svg><span>Show</span>
                     </button>
                 </div>
             </div>
+            <p id="passwordHint" class="password-hint"></p>
             <div class="form-err" id="registerErr"></div>
             <button class="btn-auth" id="btnRegister" onclick="register()">Create Account</button>
         </div>
