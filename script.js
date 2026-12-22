@@ -261,6 +261,7 @@ function switchTab(tab) {
 }
 
 async function login() {
+    hidePasswords();
     const user=document.getElementById("loginUser").value.trim().normalize("NFC");
     const pass=document.getElementById("loginPass").value;
     const err=document.getElementById("loginErr");
@@ -300,6 +301,7 @@ function checkLock(err) {
 }
 
 async function register() {
+    hidePasswords();
     const user=document.getElementById("regUser").value.trim().normalize("NFC");
     const pass=document.getElementById("regPass").value;
     const pass2=document.getElementById("regPass2").value;
@@ -998,12 +1000,39 @@ function goHome() { getSession()?showPage("dashboard"):showPublicPage("login"); 
 // ════════════════════════════════════════════
 //  PASSWORD TOGGLE
 // ════════════════════════════════════════════
+const maskedInputs = new WeakMap();
 function setPasswordVisibility(btn, visible) {
-    const input = document.getElementById(btn.getAttribute("aria-controls"));
-    const start = input.selectionStart, end = input.selectionEnd;
+    const id = btn.getAttribute("aria-controls");
+    const input = document.getElementById(id);
     if ((input.type === "text") !== visible) {
-        input.type = visible ? "text" : "password";
-        if (document.activeElement === input) input.setSelectionRange(start, end);
+        // Keep the native password control for autofill. Reveal using a fresh
+        // text control so a retained secure renderer cannot keep painting dots.
+        const focused = document.activeElement === input;
+        const start = input.selectionStart, end = input.selectionEnd;
+        const next = visible ? document.createElement("input") : maskedInputs.get(btn);
+        if (visible) {
+            maskedInputs.set(btn, input);
+            next.type = "text";
+            next.id = id;
+            next.autocomplete = "off";
+            next.autocapitalize = "none";
+            next.spellcheck = false;
+            next.setAttribute("autocorrect","off");
+            next.placeholder = input.placeholder;
+            next.setAttribute("aria-label", input.placeholder);
+            if (id === "loginPass") next.onkeydown = event => {
+                if (event.key === "Enter" && !event.isComposing) login();
+            };
+        } else {
+            maskedInputs.delete(btn);
+        }
+        next.value = input.value;
+        input.replaceWith(next);
+        input.value = "";
+        if (focused) {
+            next.focus({preventScroll:true});
+            next.setSelectionRange(start, end);
+        }
     }
     const action = currentLang === "ko" ? (visible ? "숨기기" : "보기") : (visible ? "Hide" : "Show");
     btn.setAttribute("aria-pressed", String(visible));
@@ -1015,8 +1044,7 @@ function hidePasswords() {
 }
 
 document.querySelectorAll(".eye-btn").forEach(btn => {
-    const input = document.getElementById(btn.getAttribute("aria-controls"));
-    const toggle = () => setPasswordVisibility(btn, input.type === "password");
+    const toggle = () => setPasswordVisibility(btn, btn.getAttribute("aria-pressed") !== "true");
     // Handle the tap before the keyboard can close and move the button.
     // Cancelling touchend also suppresses the synthesized mouse click.
     btn.addEventListener("touchend", event => {
@@ -1027,7 +1055,7 @@ document.querySelectorAll(".eye-btn").forEach(btn => {
         toggle();
     }, {passive:false});
     btn.addEventListener("mousedown", event => {
-        if (document.activeElement === input) event.preventDefault();
+        if (document.activeElement?.id === btn.getAttribute("aria-controls")) event.preventDefault();
     });
     btn.addEventListener("click", toggle);
 });
