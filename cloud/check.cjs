@@ -25,5 +25,13 @@ async function post(body,key=bindings.BP_WRITE){
     assert.equal(items[0].amount,12500);
     assert.ok((await read({action:"ack",id:items[0].id})).body.ok);
     assert.equal((await read({action:"list"})).body.items.length,0);
+    for(const [source,label] of [["SOL Global","SOL Global"],["KB스타뱅킹","KB"],["현대카드","Hyundai Card"],["MobileTmoney","T-money"]]){
+        assert.equal((await post({...capture,source})).body.queued,true);
+        const [row]=(await read({action:"list"})).body.items;
+        assert.equal(row.source,label);
+        assert.equal(row.amount,12500);
+        await read({action:"ack",id:row.id});
+    }
+    assert.equal((await post({...capture,source:"unknown"})).status,422);
     console.log("Cloudflare inbox checks passed");
 })().finally(()=>mf.dispose());
