@@ -1,5 +1,9 @@
 const ui = id => document.getElementById(id);
 const icons = {
+    left:'m15 6-6 6 6 6',right:'m9 6 6 6-6 6',
+    cloud:'M6 19a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8H6z',
+    controls:'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+    folder:'M3 5h7l2 3h9v12H3z',
     home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
     analytics:'M5 20v-6m7 6V4m7 16V9',
     history:'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5M3 3v6h6m3-2v6l4 2',
@@ -21,6 +25,7 @@ function glyph(name,extra=""){
     return '<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="'+icons[name]+extra+'"/></svg>';
 }
 const words = {
+    backup:["Backups & exports","백업 및 내보내기"],todayMonth:["This month","이번 달"],cancel:["Cancel","취소"],
     home:["Home","홈"],analytics:["Analytics","분석"],history:["History","내역"],profile:["Profile","프로필"],
     add:["Add entry","내역 추가"],balance:["Available balance","사용 가능 금액"],income:["Income","수입"],out:["Expenses","지출"],
     recent:["Recent transactions","최근 내역"],all:["View all →","전체 보기 →"],upcoming:["Upcoming bills","납부 예정"],
@@ -47,7 +52,7 @@ function startDashboard(){
     currentFilter=currentMonthStr();
     const name=getSession();
     ui("accountName").textContent=ui("userLine").textContent=name;
-    ui("initials").textContent=name.split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
+    ui("avatar").textContent=ui("initials").textContent=name.split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase();
     ui("primaryNav").innerHTML=sections.map((key,i)=>
         (i===2?'<button id="mobileAdd" onclick="newEntry()">'+glyph("plus")+'</button>':'')+
         '<button data-view="'+key+'">'+glyph(key)+'<span data-label="'+key+'"></span></button>').join("");
@@ -73,7 +78,7 @@ function startDashboard(){
             ui("bankDialog").showModal();
         } else goView("history",el.dataset.quick);
     });
-    ui("period").onchange=()=>{currentFilter=ui("period").value||null;render()};
+    setupMonths();
     ui("privacy").onclick=()=>{privateAmounts=!privateAmounts;render()};
     ui("searchInput").oninput=ui("historyCategory").onchange=ui("order").onchange=render;
     ui("removeRow").onclick=()=>{const id=editingId;closeEdit();deleteItem(id)};
@@ -177,16 +182,9 @@ function paintDashboard(records,totals,left,repayments){
     ui("mobileAdd").setAttribute("aria-label",label("add"));
     ui("bankFilter").options[0].textContent=label("accounts");
     ui("bankFilter").setAttribute("aria-label",label("bank"));
-    const now=new Date();
-    const months=new Set(data.map(row=>row.date.slice(0,7)));
-    for(let i=-1;i<12;i++){
-        const d=new Date(now.getFullYear(),now.getMonth()-i,1);
-        months.add(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
-    }
-    if(currentFilter)months.add(currentFilter);
-    chooseOptions(ui("period"),[["",label("any")],...[...months].sort().reverse().map(m=>[m,new Date(m+"-01T12:00:00").toLocaleDateString(localeCode(),{month:"long",year:"numeric"})])]);
-    ui("period").value=currentFilter||"";
-    ui("periodTitle").textContent=ui("period").selectedOptions[0].textContent;
+    ui("periodTitle").textContent=currentFilter ? new Date(currentFilter+"-01T12:00:00").toLocaleDateString(localeCode(),{month:"long",year:"numeric"}) : label("any");
+    const bankButton=ui("quickLinks").querySelector("[data-quick=bank] span");
+    if(ui("bankFilter").value!=="all") bankButton.textContent=ui("bankFilter").selectedOptions[0].textContent;
     ui("privacy").setAttribute("aria-pressed",String(privateAmounts));
     ui("privacy").setAttribute("aria-label",privateAmounts?label("show"):label("hide"));
     ui("eye").innerHTML=glyph("eye",privateAmounts?" M3 3L21 21":"");
@@ -204,4 +202,43 @@ function paintDashboard(records,totals,left,repayments){
         if(ui("order").value==="largest")sorted.sort((a,b)=>b.amount-a.amount);
         ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat)&&(r.name+" "+bankOf(r)).toLowerCase().includes(query)));
     }
+}
+
+function setupMonths(){
+    const dialog=ui("monthDialog");
+    let year;
+    function select(month){
+        currentFilter=month;
+        if(dialog.open) dialog.close();
+        render();
+    }
+    function shift(step){
+        const d=new Date((currentFilter||currentMonthStr())+"-01T12:00:00");
+        d.setMonth(d.getMonth()+step);
+        if(d.getFullYear()>=1000 && d.getFullYear()<=9999)
+            select(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
+    }
+    function paintYear(next){
+        year=Math.max(1000,Math.min(9999,next));
+        ui("yearTitle").textContent=year;
+        ui("monthGrid").replaceChildren(...Array.from({length:12},(_,i)=>{
+            const key=year+"-"+String(i+1).padStart(2,"0");
+            const button=document.createElement("button");
+            button.textContent=new Date(year,i,1).toLocaleDateString(localeCode(),{month:"short"});
+            button.setAttribute("aria-pressed",String(key===currentFilter));
+            button.onclick=()=>select(key);
+            return button;
+        }));
+    }
+    ui("monthBack").onclick=()=>shift(-1);
+    ui("monthNext").onclick=()=>shift(1);
+    ui("yearBack").onclick=()=>paintYear(year-1);
+    ui("yearNext").onclick=()=>paintYear(year+1);
+    ui("period").onclick=()=>{
+        paintYear(Number((currentFilter||currentMonthStr()).slice(0,4)));
+        dialog.showModal();
+    };
+    ui("allDates").onclick=()=>select(null);
+    ui("thisDate").onclick=()=>select(currentMonthStr());
+    ui("cancelMonth").onclick=()=>dialog.close();
 }

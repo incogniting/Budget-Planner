@@ -121,7 +121,8 @@
     <main class="workspace">
         <div class="mobileBrand"><div class="brand"><i></i>BudgetPlanner</div></div>
         <div class="topline">
-            <label class="period"><span id="periodTitle"></span><i data-icon="down"></i><select aria-label="Month" id="period"></select></label>
+            <button class="period" id="period" aria-haspopup="dialog"><span id="periodTitle"></span><i data-icon="down"></i></button>
+            <div class="monthSteps"><button id="monthBack" aria-label="Previous month" data-icon="left"></button><button id="monthNext" aria-label="Next month" data-icon="right"></button></div>
             <div class="bankPick"><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select><i data-icon="down"></i></div>
             <button id="bell" aria-label="iPhone Inbox" onclick="openInbox()"><i data-icon="bell"></i><span id="badge" hidden></span></button>
             <button class="primary" id="newEntry" onclick="newEntry()"><i data-icon="plus"></i><span data-label="add"></span></button>
@@ -237,28 +238,38 @@
             <div class="historyTools"><input type="search" id="searchInput" class="search-input" placeholder="Search entries…"><select id="historyCategory" aria-label="Category"></select><select id="order" aria-label="Sort"></select></div>
             <div id="historyRows"></div>
         </section>
-        <section class="panel" id="profileView" hidden>
-            <h2 data-label="profile"></h2><p id="userLine"></p>
-            <div id="syncPanel" hidden style="padding:16px 0;overflow-wrap:anywhere">
-                <strong>Encrypted cloud sync</strong>
-                <p id="syncStatus" role="status">Enable once from the original Safari profile. Then sign in on your Home Screen with the same login.</p>
-                <button class="btn-tool" id="syncButton">Enable cloud sync</button>
-                <button class="btn-tool" id="resolveCloud" hidden>Load cloud copy</button>
+        <section id="profileView" hidden>
+            <div class="profileHeading"><span id="avatar"></span><div><small data-label="profile"></small><h2 id="userLine"></h2></div>
+                <button class="link" onclick="logoutConfirm()" data-label="logout"></button>
             </div>
-            <div class="toolbar-actions">
-            <button class="btn-tool" id="btnExportCSV"  onclick="exportCSV()">Export CSV</button>
-            <button class="btn-tool" id="btnExportJSON" onclick="exportJSON()">Export JSON</button>
-            <button class="btn-tool" id="btnImport"     onclick="importData()">Import</button>
-            <button class="btn-tool" id="inboxButton" onclick="openInbox()">iPhone Inbox</button>
-            <button class="btn-tool btn-recurring" id="btnApplyRecurring" onclick="applyRecurring()">Apply Recurring</button>
-            <button class="btn-tool btn-settings"  id="btnSettings"       onclick="openSettings()">⚙ Settings</button>
-        </div>
-
-            <p data-label="storage"></p>
-            <button class="link" onclick="logoutConfirm()" data-label="logout"></button>
+            <div id="syncPanel" hidden>
+                <i data-icon="cloud"></i>
+                <div><strong>Encrypted cloud sync</strong>
+                    <p id="syncStatus" role="status">Enable in Safari first to use your login on other devices.</p></div>
+                <button id="syncButton">Enable cloud sync</button>
+                <button id="resolveCloud" hidden>Load cloud copy</button>
+            </div>
+            <div class="profileGroups">
+                <div class="accountList">
+                    <button onclick="openSettings()"><i data-icon="controls"></i><span id="btnSettings">Settings</span></button>
+                    <button onclick="openInbox()"><i data-icon="bell"></i><span id="inboxButton">iPhone Inbox</span></button>
+                    <button onclick="applyRecurring()"><i data-icon="history"></i><span id="btnApplyRecurring">Apply Recurring</span></button>
+                </div>
+                <details class="accountList"><summary><i data-icon="folder"></i><span data-label="backup"></span></summary>
+                    <button onclick="exportJSON()"><span id="btnExportJSON">Export JSON</span></button>
+                    <button onclick="exportCSV()"><span id="btnExportCSV">Export CSV</span></button>
+                    <button onclick="importData()"><span id="btnImport">Import</span></button>
+                </details>
+            </div>
         </section>
     </main>
 </div>
+<dialog id="monthDialog" aria-label="Choose month">
+    <div class="yearRow"><button id="yearBack" aria-label="Previous year" data-icon="left"></button><strong id="yearTitle"></strong><button id="yearNext" aria-label="Next year" data-icon="right"></button></div>
+    <div id="monthGrid"></div>
+    <div class="yearRow"><button id="allDates" data-label="any"></button><button id="thisDate" data-label="todayMonth"></button></div>
+    <button id="cancelMonth" data-label="cancel"></button>
+</dialog>
 <dialog id="bankDialog" aria-labelledby="bankDialogTitle">
     <button class="dismiss" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
     <h2 id="bankDialogTitle" data-label="bank"></h2><div id="bankChoices"></div>

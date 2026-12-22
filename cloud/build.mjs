@@ -11,8 +11,7 @@ for(const name of ['about.html','contact.html','profile.js','script.js','style.c
         const rules=fs.readFileSync('alerts.mjs','utf8').replaceAll('export function','function');
         s=rules+'\nconst alertRules='+JSON.stringify(rules)+';\n'+s.replace('/*LIBRARY*/null',()=>JSON.stringify(fs.readFileSync('../nacl-fast.min.js','utf8')));
     }
-    if(name==='index.html') s=s.replace('</body>','<script src="sync.js"></script></body>')
-        .replace('<p data-label="storage"></p>','<p>Records stay encrypted on this device. Cloud sync is optional.</p>');
+    if(name==='index.html') s=s.replace('</body>','<script src="sync.js"></script></body>');
     if(name==='index.html') s=s.replace(/"(script\.js|style\.css|inbox\.js|profile\.js|dashboard\.js|dashboard\.css|sync\.js|secure\.js|nacl-fast\.min\.js)"/g,(_,asset)=>{
         const version=createHash('sha256').update(['secure.js','sync.js'].includes(asset)?fs.readFileSync('public/'+asset):fs.readFileSync('../'+asset)).digest('hex').slice(0,12);
         return '"'+asset+'?v='+version+'"';
