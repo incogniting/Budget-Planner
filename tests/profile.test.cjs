@@ -73,6 +73,12 @@ test("dashboard boots, registers and opens an encrypted profile",async()=>{
     await browser.register();
     assert.equal(vm.runInContext("getSession()",browser),"Demo User");
     browser.showApp("Demo User");
+    vm.runInContext(`data=[["Income",1000,"KB"],["Travel",300,"T-money"],["Transfer",500,"KB"],["Refund",50,"KB"],["Expenses",100,"SOL Global"]].map(([category,amount,source],i)=>validateTransaction({id:"r"+i,source,category,amount,name:"test",date:today()}))`,browser);
+    for(const [bank,left] of [["all",650],["KB",1050],["T-money",300],["Shinhan",100]]){
+        element("bankFilter").value=bank;
+        browser.render();
+        assert.equal(element("amountLeft").textContent,browser.fmt(left));
+    }
 });
 
 test("static host fallback offers an addressed draft without claiming delivery",async()=>{

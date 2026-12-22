@@ -113,6 +113,11 @@
 <div id="dashboardPage" style="display:none">
 <div class="page">
 
+    <section class="bank-strip">
+        <label><span id="bankLabel">Bank or card</span><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select></label>
+        <div><span id="travelLabel">Travel · included in expenses</span><strong id="travelTotal"></strong></div>
+        <div><span id="refundLabel">Refunds · deducted</span><strong id="refundTotal"></strong></div>
+    </section>
     <!-- SUMMARY BOXES -->
     <div class="dashboard">
         <div class="box b-income">
@@ -219,6 +224,9 @@
                 <input type="number" id="fAmount" placeholder="0" min="0.01" step="0.01">
             </div>
             <div class="field">
+                <label for="fBank" class="bank-label">Bank or card</label><select id="fBank"></select>
+            </div>
+            <div class="field">
                 <label id="lblFCategory">Category</label>
                 <select id="fCategory">
                     <option value="Income">Income</option>
@@ -256,6 +264,10 @@
         <span class="filter-status" id="filterStatus"></span>
     </div>
 
+    <section id="transferPanel" class="form-card" hidden>
+        <h3 class="sec-title" id="transferLabel">Transfers · excluded from totals</h3>
+        <div id="transferRows"></div>
+    </section>
     <!-- TABLES -->
     <div class="tables">
         <div class="tcard">
@@ -343,6 +355,9 @@
         <h3 id="editModalTitle">Edit Entry</h3>
         <div class="field"><label id="lblEName">Item Name</label><input type="text" id="eName" maxlength="50" aria-label="Item Name"></div>
         <div class="field"><label id="lblEAmount">Amount (₩)</label><input type="number" id="eAmount" min="0.01" step="0.01" aria-label="Amount"></div>
+        <div class="field">
+            <label for="eBank" class="bank-label">Bank or card</label><select id="eBank"></select>
+        </div>
         <div class="field">
             <label id="lblECategory">Category</label>
             <select id="eCategory" aria-label="Category">

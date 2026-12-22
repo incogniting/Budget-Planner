@@ -33,5 +33,12 @@ async function post(body,key=bindings.BP_WRITE){
         await read({action:"ack",id:row.id});
     }
     assert.equal((await post({...capture,source:"unknown"})).status,422);
+    for(const [type,category] of [["입금","Income"],["출금","Expenses"],["환불","Refund"],["이체","Transfer"],["승차","Travel"],["승인","Travel"]]){
+        assert.ok((await post({...capture,eventId:secret(),source:"MobileTmoney",type})).body.queued);
+        const [row]=(await read({action:"list"})).body.items;
+        assert.equal(row.category,category);
+        await read({action:"ack",id:row.id});
+    }
+    assert.equal((await post({...capture,type:"입금 123원"})).status,422);
     console.log("Cloudflare inbox checks passed");
 })().finally(()=>mf.dispose());

@@ -118,8 +118,9 @@ async function loadCapture(background = false) {
         if (data.some(row => row.id === id)) {
             await inboxRequest("ack",id);
         } else if (background && !document.hidden && !phoneDialog.open && autoExpenses.checked &&
-            category === "Expenses" && !data.some(row => row.date === date && row.amount === amount)) {
-            const row = validateTransaction({id,name:merchant || source,amount,date,category});
+            ["Expenses","Travel"].includes(category) && item.kind !== "withdrawal" &&
+            !data.some(row => row.date === date && row.amount === amount)) {
+            const row = validateTransaction({id,name:merchant || source,amount,date,category,source});
             data.push(row);
             if (await save() === false) {
                 data = data.filter(entry => entry.id !== id);
@@ -140,7 +141,13 @@ async function loadCapture(background = false) {
     }
     const {source,merchant,amount,date,category,id} = capture;
     const possible = data.some(row => row.date === date && row.amount === amount);
-    statusLine.textContent = source + (possible ? " · Possible duplicate. Check existing entries." : " · Check the amount and category.");
+    const hint = {deposit:"Deposit · Check for transfers from your own account.",
+        withdrawal:"Withdrawal · Moving cash to yourself? Choose Transfer.",
+        refund:"Refund · Reduces expenses. Check the original charge was recorded.",
+        transfer:"Transfer · Excluded from totals. Change category if this was income or spending.",
+        review:"Top-up · Check for a transfer between your own accounts."};
+    statusLine.textContent = source + " · " + (hint[capture.kind] || "Check the amount and category.") +
+        (possible ? " Possible duplicate. Check existing entries." : "");
     inboxField("inboxName").value = merchant || source;
     inboxField("inboxAmount").value = amount;
     inboxField("inboxDate").value = date;
@@ -169,7 +176,7 @@ async function finishCapture(add) {
     if (!capture || !getSession() || currentCurrency !== "₩") return;
     const id = capture.id;
     if (add && !data.some(row => row.id === id)) {
-        const row = validateTransaction({id, name:inboxField("inboxName").value.trim(),
+        const row = validateTransaction({id, source:capture.source, name:inboxField("inboxName").value.trim(),
             amount:Number(inboxField("inboxAmount").value), date:inboxField("inboxDate").value,
             category:inboxField("inboxCategory").value});
         data.push(row);
