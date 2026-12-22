@@ -80,7 +80,7 @@ function carryForward(month) {
     const existing = new Set();
     const series = new Map();
     for (const row of data) {
-        const key = JSON.stringify([row.category, row.name.trim().toLowerCase()]);
+        const key = JSON.stringify([row.source || "",row.category, row.name.trim().toLowerCase()]);
         const when = row.date.slice(0,7);
         if (when === month) existing.add(key);
         if (!row.recurring || when >= month) continue;

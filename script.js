@@ -150,10 +150,23 @@ function applyLanguage() {
     s("lblFCategory",t("category")); s("lblFDate",t("date")); s("btnAddItem",t("addItem"));
     s("lblFRecurring",t("recurring")); p("fName",t("egSalary"));
     // Category options
-    ["fCategory","eCategory"].forEach(id => {
+    const ko=currentLang==="ko";
+    s("bankLabel",ko?"은행 / 카드":"Bank or card");
+    s("travelLabel",ko?"여행 · 지출 포함":"Travel · included in expenses");
+    s("refundLabel",ko?"환불 · 지출에서 차감":"Refunds · deducted");
+    s("transferLabel",ko?"이체 · 합계 제외":"Transfers · excluded from totals");
+    document.querySelectorAll(".bank-label").forEach(el=>el.textContent=ko?"은행 / 카드":"Bank or card");
+    for (const id of ["bankFilter","fBank","eBank"]) {
+        const sel=document.getElementById(id), old=sel.value;
+        sel.innerHTML=(id==="bankFilter" ? '<option value="all">'+(ko?"전체":"All accounts")+'</option>' : '')+
+            bankNames().map(v=>'<option value="'+v+'">'+(v || (ko?"미지정":"Unassigned"))+'</option>').join("");
+        sel.value=old;
+    }
+    ["fCategory","eCategory","inboxCategory"].forEach(id => {
         const sel=document.getElementById(id); if(!sel) return;
         const cur=sel.value;
         sel.innerHTML=["Income","Expenses","Bills","Savings","Debt"].map((v,i)=>`<option value="${v}">${t(["income","expenses","bills","savings","debt"][i])}</option>`).join("");
+        sel.innerHTML+=["Travel","Refund","Transfer"].map((v,i)=>`<option value="${v}">${ko?["여행","환불","이체"][i]:v}</option>`).join("");
         sel.value=cur;
     });
     // Filter
@@ -393,23 +406,35 @@ function csvName(value) {
     return '"' + prefix + name.replace(/"/g, '""') + '"';
 }
 
-function validateTransaction({id, name, amount, category, date, recurring = false, billingDay}) {
+function validateTransaction({id, name, amount, category, date, recurring = false, billingDay,source=""}) {
     if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || id in Object.prototype ||
         typeof name !== "string" || !name.trim() || name.length > 500 ||
         !Number.isFinite(amount) || amount <= 0 ||
-        !["Income","Expenses","Bills","Savings","Debt"].includes(category) ||
+        !["Income","Expenses","Bills","Savings","Debt","Travel","Refund","Transfer"].includes(category) ||
+        !(bankNames().includes(source) || source==="SOL Global") ||
         typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         new Date(date).toISOString().slice(0,10) !== date || typeof recurring !== "boolean") {
         throw new Error("Invalid transaction");
     }
     if (billingDay !== undefined && (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31)) throw new Error();
-    return {id, name, amount, category, date, recurring, billingDay};
+    return {id, name, amount, category, date, recurring, billingDay,source};
+}
+function bankNames(){return ["","Shinhan","KB","Hyundai Card","T-money","Wallet","KakaoTalk","Cash","Other"];}
+function bankOf(item){
+    const source=item.source ?? (/^[a-f0-9]{64}$/.test(item.id) && (bankNames().includes(item.name) || item.name==="SOL Global") ? item.name : "");
+    return source==="SOL Global"?"Shinhan":source;
+}
+function budgetRows(rows){
+    return rows.filter(row=>row.category!=="Transfer").map(row=>{
+        if(!["Travel","Refund"].includes(row.category)) return row;
+        return {...row,tag:row.category,category:"Expenses",amount:row.category==="Refund"?-row.amount:row.amount};
+    });
 }
 
 function exportCSV() {
     if (!data.length) { showToast("No data to export.","error"); return; }
-    const rows=data.map(i=>[csvName(i.name),i.amount,i.category,i.date].join(","));
-    downloadFile(["Name,Amount,Category,Date",...rows].join("\n"),"budget-export.csv","text/csv");
+    const rows=data.map(i=>[csvName(i.name),i.amount,i.category,i.date,bankOf(i)].join(","));
+    downloadFile(["Name,Amount,Category,Date,Bank",...rows].join("\n"),"budget-export.csv","text/csv");
     showToast(t("toastExported"));
 }
 function exportJSON() {
@@ -434,13 +459,15 @@ function importData() {
                 if (file.name.endsWith(".json")) {
                     imported=JSON.parse(ev.target.result);
                 } else {
-                    imported=ev.target.result.trim().split("\n").slice(1).map(line=>{
+                    const [header,...lines]=ev.target.result.trim().split("\n");
+                    imported=lines.map(line=>{
                         const fields=line.split(",");
+                        const source=header.trim().endsWith(",Bank")?fields.pop().trim():"";
                         const [amount,category,date]=fields.splice(-3);
                         const name=fields.join(",");
                         return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),
                                 name:name.replace(/^"|"$/g,"").replace(/""/g,'"'),
-                                amount:Number(amount),category:category.trim(),date:date.trim()};
+                                amount:Number(amount),category:category.trim(),date:date.trim(),source};
                     });
                 }
                 if (!Array.isArray(imported)) {
@@ -479,9 +506,10 @@ function addItem() {
     errEl.style.display="none";
     if (!name) { showErr(errEl,t("errEnterName")); return; }
     if (!Number.isFinite(amount)||amount<=0) { showErr(errEl,t("errValidAmount")); return; }
-    const dup=data.find(i=>i.name.toLowerCase()===name.toLowerCase()&&i.category===category&&i.date.slice(0,7)===date.slice(0,7));
+    const source=document.getElementById("fBank").value;
+    const dup=data.find(i=>bankOf(i)===source&&i.name.toLowerCase()===name.toLowerCase()&&i.category===category&&i.date===date&&i.amount===amount);
     if (dup) { showErr(errEl,`"${name}" ${t("errDuplicate")} ${category} ${t("errThisMonth")}`); return; }
-    data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,amount,category,date,recurring});
+    data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,amount,category,date,recurring,source});
     save(); render();
     document.getElementById("fName").value=""; document.getElementById("fAmount").value="";
     document.getElementById("fDate").value=today(); document.getElementById("fRecurring").checked=false;
@@ -499,6 +527,7 @@ function closeDel() { document.getElementById("deleteModal").classList.remove("o
 function openEdit(id) {
     const item=data.find(i=>String(i.id)===String(id)); if (!item) return;
     editingId=String(id);
+    document.getElementById("eBank").value=bankOf(item);
     document.getElementById("eName").value=item.name; document.getElementById("eAmount").value=item.amount;
     document.getElementById("eCategory").value=item.category; document.getElementById("eDate").value=(item.date||"").slice(0,10);
     document.getElementById("editErr").style.display="none";
@@ -521,7 +550,7 @@ function saveEdit() {
             showErr(errEl,"Remove payments before changing the debt category."); return;
         }
         if (date !== item.date) delete item.billingDay;
-        data[idx]={...item,name,amount,category,date}; save(); render();
+        data[idx]={...item,name,amount,category,date,source:document.getElementById("eBank").value}; save(); render();
     }
     closeEdit(); showToast(t("toastSaved"));
 }
@@ -611,8 +640,22 @@ function sortTable(tableId,col) {
 //  RENDER
 // ════════════════════════════════════════════
 function render() {
-    let display=currentFilter?data.filter(i=>i.date.slice(0,7)===currentFilter):[...data];
+    const bank=document.getElementById("bankFilter").value;
+    const account=bank==="all"?data:data.filter(row=>bankOf(row)===bank);
+    let display=currentFilter?account.filter(i=>i.date.slice(0,7)===currentFilter):[...account];
     if (searchQuery) display=display.filter(i=>i.name.toLowerCase().includes(searchQuery));
+    for(const group of ["Travel","Refund"]){
+        const sum=display.filter(i=>i.category===group).reduce((n,i)=>n+i.amount,0);
+        document.getElementById(group.toLowerCase()+"Total").textContent=currentCurrency+fmt(sum);
+    }
+    const transfers=display.filter(item=>item.category==="Transfer");
+    document.getElementById("transferPanel").hidden=!transfers.length;
+    document.getElementById("transferRows").innerHTML=transfers.map(item=>
+        `<div class="transfer-row"><span>${esc(item.name)} · ${esc(bankOf(item))} · ${fmtDate(item.date)}</span>
+        <strong>${esc(currentCurrency)}${fmt(item.amount)}</strong>
+        <button class="btn-edit" data-id="${item.id}" aria-label="Edit">✎</button>
+        <button class="btn-del" data-id="${item.id}" aria-label="Delete">✕</button></div>`).join("");
+    display=budgetRows(display);
 
     const cats=["Income","Expenses","Bills","Savings","Debt"];
     const totals={Income:0,Expenses:0,Bills:0,Savings:0,Debt:0};
@@ -659,7 +702,8 @@ function render() {
                     </td>`;
             } else {
                 tr.innerHTML=`
-                    <td>${esc(item.name)}${item.recurring?` <span class="recurring-badge" title="${t("recurring")}">↻</span>`:""}</td>
+                    <td>${esc(item.name)}${item.recurring?` <span class="recurring-badge" title="${t("recurring")}">↻</span>`:""}
+                    <small class="bank-tag">${esc([bankOf(item)!==item.name?bankOf(item):"",item.tag].filter(Boolean).join(" · "))}</small></td>
                     <td class="td-amt">${currentCurrency}${fmt(item.amount)}</td>
                     <td class="td-date">${fmtDate(item.date)}</td>
                     <td class="td-act">
@@ -703,14 +747,16 @@ function render() {
         const ind=document.getElementById("goal_"+cat.toLowerCase()); if (!ind) return;
         const goal=budgetGoals[cat];
         if (goal>0) {
-            const pct=Math.min(Math.round((totals[cat]/goal)*100),100);
+            const pct=Math.max(0,Math.min(Math.round((totals[cat]/goal)*100),100));
             const color=pct>=100?"#ef4444":pct>=80?"#f97316":"var(--accent)";
             ind.innerHTML=`<div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div><span class="goal-pct" style="color:${color}">${pct}%</span>`;
             ind.style.display="block";
         } else { ind.style.display="none"; }
     });
 
-    renderBars(totals, debtPaid); renderDonut(totals); renderComparison(); renderInsights(totals);
+    renderBars(totals, debtPaid); renderDonut({...totals,Expenses:Math.max(0,totals.Expenses)});
+    const trends=budgetRows(account);
+    renderComparison(trends); renderInsights(totals,trends);
 }
 
 // ════════════════════════════════════════════
@@ -731,7 +777,7 @@ function renderBars(totals, debtPaid) {
         const note=cat==="Income"&&totals.Income>0?(overBudget?t("overBudget"):`${currentCurrency}${fmt(remaining)} ${t("availableToSpend")}`):"";
         return `<div class="bar-item">
             <div class="bar-label">${t(catKeys[i])}</div>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(pct,100)}%;background:${color}"></div></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,Math.min(pct,100))}%;background:${color}"></div></div>
             <div class="bar-val" style="color:${color}">${currentCurrency}${fmt(val)}${note?`<br><span style="font-size:10px;opacity:.8">${note}</span>`:""}</div>
         </div>`;
     }).join("");
@@ -759,7 +805,7 @@ function renderDonut(totals) {
     legend.innerHTML=cats.map((c,i)=>`<div class="leg-item"><span class="leg-dot" style="background:${colors[i]}"></span><span>${t(catKeys[i])}</span></div>`).join("");
 }
 
-function renderComparison() {
+function renderComparison(rows=budgetRows(data)) {
     const now=new Date();
     const thisM=currentMonthStr();
     const prev=new Date(now.getFullYear(),now.getMonth()-1,1);
@@ -769,11 +815,11 @@ function renderComparison() {
     const colors={Income:"#22d3a5",Expenses:"#f97316",Bills:"#8b5cf6",Savings:"#3b82f6",Debt:"#ef4444"};
     const thisD={}, lastD={};
     cats.forEach(c=>{ thisD[c]=0; lastD[c]=0; });
-    data.forEach(i=>{ if(i.date.slice(0,7)===thisM) thisD[i.category]+=i.amount; if(i.date.slice(0,7)===lastM) lastD[i.category]+=i.amount; });
+    rows.forEach(i=>{ if(i.date.slice(0,7)===thisM) thisD[i.category]+=i.amount; if(i.date.slice(0,7)===lastM) lastD[i.category]+=i.amount; });
     const base=Math.max(...cats.map(c=>Math.max(thisD[c],lastD[c])),1);
     const container=document.getElementById("comparisonChart"); if (!container) return;
     container.innerHTML=cats.map((cat,i)=>{
-        const tP=Math.round((thisD[cat]/base)*100), lP=Math.round((lastD[cat]/base)*100);
+        const tP=Math.max(0,Math.round((thisD[cat]/base)*100)), lP=Math.max(0,Math.round((lastD[cat]/base)*100));
         const diff=thisD[cat]-lastD[cat];
         const dc=cat==="Income"?(diff>=0?"#22d3a5":"#ef4444"):(diff<=0?"#22d3a5":"#ef4444");
         const arrow=diff>0?"↑":diff<0?"↓":"–";
@@ -790,7 +836,7 @@ function renderComparison() {
     if (leg) leg.innerHTML=`<span class="comp-leg-dot" style="background:var(--accent)"></span>${t("thisMonth")}&nbsp;&nbsp;<span class="comp-leg-dot" style="background:var(--accent);opacity:0.35"></span>${t("lastMonth")}`;
 }
 
-function renderInsights(totals) {
+function renderInsights(totals,rows=budgetRows(data)) {
     const now=new Date();
     const daysInMonth=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
     const daysLeft=daysInMonth-now.getDate();
@@ -799,7 +845,7 @@ function renderInsights(totals) {
     const savRate=totals.Income>0?Math.round((totals.Savings/totals.Income)*100):0;
     const savColor=savRate>=20?"#22d3a5":savRate>=10?"#f97316":"#ef4444";
     const thisM=currentMonthStr();
-    const biggest=data.filter(i=>i.category==="Expenses"&&i.date.slice(0,7)===thisM).sort((a,b)=>b.amount-a.amount)[0];
+    const biggest=rows.filter(i=>i.category==="Expenses"&&i.amount>0&&i.date.slice(0,7)===thisM).sort((a,b)=>b.amount-a.amount)[0];
     const s=(id,h)=>{ const el=document.getElementById(id); if(el) el.innerHTML=h; };
     s("insightSavRate",`<span style="color:${savColor};font-size:22px;font-weight:700">${savRate}%</span>`);
     s("insightBiggest",biggest?`<span style="font-size:13px;font-weight:600">${esc(biggest.name)}<br><span style="color:var(--muted)">${currentCurrency}${fmt(biggest.amount)}</span></span>`:`<span style="color:var(--muted);font-size:13px">–</span>`);
