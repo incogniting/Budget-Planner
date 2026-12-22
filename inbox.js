@@ -3,6 +3,60 @@ const phoneDialog = inboxField("phoneInbox");
 const statusLine = inboxField("inboxStatus");
 const reviewForm = inboxField("reviewInbox");
 let inboxKey = "", capture = null, inboxBusy = false;
+const autoExpenses = inboxField("autoExpenses");
+const inboxButton = inboxField("inboxButton");
+
+function startInbox() {
+    const saved = activeProfile?.inbox;
+    if (!saved?.token) return;
+    inboxKey = saved.token;
+    autoExpenses.checked = saved.auto === true;
+    inboxField("connectInbox").hidden = true;
+    inboxField("inboxOptions").hidden = false;
+    return pollInbox();
+}
+
+function pollInbox() {
+    if (!inboxKey || !getSession() || document.hidden || currentCurrency !== "₩" ||
+        phoneDialog.open || inboxField("dashboardPage").style.display === "none") return;
+    return runInbox(() => loadCapture(true));
+}
+setInterval(pollInbox, 30000);
+phoneDialog.addEventListener("close", pollInbox);
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) setTimeout(pollInbox, 100);
+});
+
+autoExpenses.onchange = async () => {
+    if (autoExpenses.checked && !confirm("Add pending and future payments as expenses without confirmation? The Shortcut cannot verify the merchant or distinguish every refund.")) {
+        autoExpenses.checked = false;
+        return;
+    }
+    if (activeProfile.inbox) {
+        activeProfile.inbox.auto = autoExpenses.checked;
+        if (await save() === false) {
+            activeProfile.inbox.auto = autoExpenses.checked = !autoExpenses.checked;
+            return;
+        }
+    }
+    if (autoExpenses.checked) statusLine.textContent = "Close this window to enable automatic recording.";
+};
+
+inboxField("disconnectInbox").onclick = () => runInbox(async () => {
+    const previous = activeProfile.inbox;
+    delete activeProfile.inbox;
+    if (await save() === false) {
+        activeProfile.inbox = previous;
+        return;
+    }
+    inboxKey = "";
+    capture = null;
+    autoExpenses.checked = false;
+    inboxField("inboxOptions").hidden = reviewForm.hidden = true;
+    inboxField("connectInbox").hidden = false;
+    inboxButton.textContent = "iPhone Inbox";
+    statusLine.textContent = "Disconnected on this device.";
+});
 
 function openInbox() {
     if (!getSession()) return;
@@ -24,7 +78,7 @@ async function inboxRequest(action, id) {
 async function runInbox(work) {
     if (inboxBusy) return;
     inboxBusy = true;
-    phoneDialog.querySelectorAll("button").forEach(btn => btn.disabled = true);
+    phoneDialog.querySelectorAll("button,input[type=checkbox]").forEach(btn => btn.disabled = true);
     try {
         await work();
     } catch (error) {
@@ -35,31 +89,56 @@ async function runInbox(work) {
         } else {
             statusLine.textContent = "Couldn’t finish syncing. Check your connection and reopen the inbox.";
         }
-        reviewForm.hidden = true;
-        inboxField("connectInbox").hidden = false;
-        inboxKey = "";
+        inboxButton.textContent = "iPhone Inbox · Retry";
+        if ([401,403,422].includes(error.status) || !inboxField("connectInbox").hidden) {
+            reviewForm.hidden = inboxField("inboxOptions").hidden = true;
+            inboxField("connectInbox").hidden = false;
+            inboxKey = "";
+            autoExpenses.checked = false;
+        }
     } finally {
         inboxBusy = false;
-        phoneDialog.querySelectorAll("button").forEach(btn => btn.disabled = false);
+        phoneDialog.querySelectorAll("button,input[type=checkbox]").forEach(btn => btn.disabled = false);
     }
 }
 
-async function loadCapture() {
+async function loadCapture(background = false) {
     reviewForm.hidden = true;
     statusLine.textContent = "Checking inbox…";
     const {items} = await inboxRequest("list");
     if (!Array.isArray(items)) throw new Error();
+    if (!getSession() || currentCurrency !== "₩") return;
     inboxField("connectInbox").hidden = true;
-    capture = items[0];
+    inboxField("inboxOptions").hidden = false;
+    const pending = [];
+    let added = 0;
+    for (const item of items) {
+        if (!getSession() || currentCurrency !== "₩") return;
+        const {id,amount,date,source,category,merchant} = item;
+        if (data.some(row => row.id === id)) {
+            await inboxRequest("ack",id);
+        } else if (background && !document.hidden && !phoneDialog.open && autoExpenses.checked &&
+            category === "Expenses" && !data.some(row => row.date === date && row.amount === amount)) {
+            const row = validateTransaction({id,name:merchant || source,amount,date,category});
+            data.push(row);
+            if (await save() === false) {
+                data = data.filter(entry => entry.id !== id);
+                pending.push(item);
+                continue;
+            }
+            added++;
+            render();
+            await inboxRequest("ack",id);
+        } else pending.push(item);
+    }
+    if (added) showToast(added + " iPhone expense(s) added.");
+    inboxButton.textContent = pending.length ? "iPhone Inbox · Review " + pending.length : "iPhone Inbox · Synced";
+    capture = pending[0];
     if (!capture) {
         statusLine.textContent = "Inbox empty. Reopen to refresh.";
         return;
     }
     const {source,merchant,amount,date,category,id} = capture;
-    if (data.some(row => row.id === id)) {
-        await inboxRequest("ack",id);
-        return loadCapture();
-    }
     const possible = data.some(row => row.date === date && row.amount === amount);
     statusLine.textContent = source + (possible ? " · Possible duplicate. Check existing entries." : " · Check the amount and category.");
     inboxField("inboxName").value = merchant || source;
@@ -78,7 +157,12 @@ inboxField("connectInbox").onsubmit = event => {
         statusLine.textContent = "Paste the full 64-character read token from your PC.";
         return;
     }
-    return runInbox(loadCapture);
+    return runInbox(async () => {
+        await loadCapture();
+        if (!activeProfile || inboxField("connectInbox").hidden !== true) return;
+        activeProfile.inbox = inboxField("rememberInbox").checked ? {token:inboxKey,auto:false} : undefined;
+        if (await save() === false) statusLine.textContent = "Connected for this session. Could not save the connection.";
+    });
 };
 
 async function finishCapture(add) {

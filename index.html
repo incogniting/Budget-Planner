@@ -200,7 +200,7 @@
             <button class="btn-tool" id="btnExportCSV"  onclick="exportCSV()">Export CSV</button>
             <button class="btn-tool" id="btnExportJSON" onclick="exportJSON()">Export JSON</button>
             <button class="btn-tool" id="btnImport"     onclick="importData()">Import</button>
-            <button class="btn-tool" onclick="openInbox()">iPhone Inbox</button>
+            <button class="btn-tool" id="inboxButton" onclick="openInbox()">iPhone Inbox</button>
             <button class="btn-tool btn-recurring" id="btnApplyRecurring" onclick="applyRecurring()">Apply Recurring</button>
             <button class="btn-tool btn-settings"  id="btnSettings"       onclick="openSettings()">⚙ Settings</button>
         </div>
@@ -522,12 +522,18 @@
 <dialog id="phoneInbox">
     <form method="dialog"><button class="btn-tool" style="float:right">Close</button></form>
     <h2>iPhone Inbox</h2>
-    <p>Review won transactions before adding them to this profile.</p>
+    <p>Syncs every 30 seconds while your dashboard is visible. Review payments within 24 hours.</p>
     <form id="connectInbox">
         <label>Dashboard read token<input type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" id="inboxToken"></label>
         <p>Paste the 64 characters from <code>node setup.cjs read</code>. Keep the write token in Shortcuts.</p>
-        <button class="btn-tool">Load inbox</button>
+        <label><input type="checkbox" id="rememberInbox" checked> Remember on this device in my encrypted profile</label>
+        <button class="btn-tool">Connect inbox</button>
     </form>
+    <div id="inboxOptions" hidden>
+        <label><input type="checkbox" id="autoExpenses"> Automatically add payments as expenses</label>
+        <p>Uses the bank name and receipt date. Same-day amounts already recorded stay for review.</p>
+        <button type="button" class="btn-tool" id="disconnectInbox">Disconnect</button>
+    </div>
     <p role="status" id="inboxStatus"></p>
     <form id="reviewInbox" hidden>
         <label>Merchant or description<input id="inboxName" maxlength="150" required></label>
