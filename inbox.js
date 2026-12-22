@@ -51,6 +51,7 @@ inboxField("disconnectInbox").onclick = () => runInbox(async () => {
     }
     inboxKey = "";
     capture = null;
+    inboxField("rentRule").textContent = "";
     autoExpenses.checked = false;
     inboxField("inboxOptions").hidden = reviewForm.hidden = true;
     inboxField("connectInbox").hidden = false;
@@ -105,11 +106,14 @@ async function runInbox(work) {
 async function loadCapture(background = false) {
     reviewForm.hidden = true;
     statusLine.textContent = "Checking inbox…";
-    const {items} = await inboxRequest("list");
+    const {items,rentRule} = await inboxRequest("list");
     if (!Array.isArray(items)) throw new Error();
     if (!getSession() || currentCurrency !== "₩") return;
     inboxField("connectInbox").hidden = true;
     inboxField("inboxOptions").hidden = false;
+    const rentLabel = inboxField("rentRule");
+    rentLabel.hidden = !rentRule;
+    rentLabel.textContent = rentRule ? `Rent · ${rentRule.bank} · ₩${rentRule.amount.toLocaleString("en-US")} · Due on day ${rentRule.day} (±${rentRule.window} days). Confirm transfers before recording.` : "";
     const pending = [];
     let added = 0;
     for (const item of items) {
@@ -117,7 +121,7 @@ async function loadCapture(background = false) {
         const {id,amount,date,source,category,merchant} = item;
         if (data.some(row => row.id === id)) {
             await inboxRequest("ack",id);
-        } else if (background && !document.hidden && !phoneDialog.open && autoExpenses.checked &&
+        } else if (!item.rentCandidate && background && !document.hidden && !phoneDialog.open && autoExpenses.checked &&
             ["Expenses","Travel"].includes(category) && item.kind !== "withdrawal" &&
             !data.some(row => row.date === date && row.amount === amount)) {
             const row = validateTransaction({id,name:merchant || source,amount,date,category,source});
@@ -152,6 +156,17 @@ async function loadCapture(background = false) {
     inboxField("inboxAmount").value = amount;
     inboxField("inboxDate").value = date;
     inboxField("inboxCategory").value = category;
+    if (capture.rentCandidate) {
+        const recorded = data.some(row => row.category === "Bills" &&
+            row.date.slice(0,7) === date.slice(0,7) && /\brent\b|월세|방세/i.test(row.name));
+        if (recorded || possible) {
+            statusLine.textContent = "Possible duplicate rent payment. Check this month’s bills before adding it.";
+        } else {
+            inboxField("inboxName").value = "Rent";
+            inboxField("inboxCategory").value = "Bills";
+            statusLine.textContent = source + " · Possible rent. Confirm this was sent to your landlord. For other transfers, change the name and category.";
+        }
+    }
     reviewForm.hidden = false;
 }
 

@@ -77,8 +77,16 @@ export function clean(input){
         date:new Date(Date.now()+9*3600000).toISOString().slice(0,10)};
 }
 
+// Private account configuration. Only authenticated inbox reads see the rule.
+export function rentMatch(item,rule){
+    if(!rule || item.kind!=="transfer" || item.amount!==rule.amount) return false;
+    const bank=item.source==="SOL Global"?"Shinhan":item.source;
+    return bank===rule.bank && Math.abs(Number(item.date.slice(8,10))-rule.day)<=rule.window;
+}
+
 export class Inbox {
     constructor(ctx,env){
+        this.rent=env.BP_RENT_RULE ? JSON.parse(env.BP_RENT_RULE) : null;
         this.store=ctx.storage;
         this.sql=ctx.storage.sql;
         this.key=crypto.subtle.importKey("raw",bytes(env.BP_KEY),"AES-GCM",false,["encrypt","decrypt"]);
@@ -101,9 +109,10 @@ export class Inbox {
             const items=[];
             for(const {id,payload} of this.sql.exec("SELECT id,payload FROM q WHERE payload IS NOT NULL AND expiry>? ORDER BY rowid LIMIT 50",now).toArray()){
                 const body=await crypto.subtle.decrypt({name:"AES-GCM",iv:payload.slice(0,12),additionalData:enc.encode(id)},await this.key,payload.slice(12));
-                items.push({id,...JSON.parse(new TextDecoder().decode(body))});
+                const item=JSON.parse(new TextDecoder().decode(body));
+                items.push({id,...item,rentCandidate:rentMatch(item,this.rent)});
             }
-            return json({items});
+            return json({items,rentRule:this.rent});
         }
         const item=clean(input);
         if(!item) return fail(422);
