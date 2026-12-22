@@ -12,6 +12,16 @@ async function post(body,key=bindings.BP_WRITE){
     return {status:res.status,body:await res.json()};
 }
 (async()=>{
+    const {rentMatch}=await import("./worker.mjs");
+    const rule={bank:"Shinhan",amount:420000,day:15,window:3};
+    const sample={source:"SOL Global",amount:rule.amount,kind:"transfer",date:"2026-12-15"};
+    for(const day of [11,12,15,18,19]){
+        assert.equal(rentMatch({...sample,date:"2026-12-"+day},rule),day>=12 && day<=18);
+    }
+    assert.ok(rentMatch({...sample,source:"Shinhan"},rule));
+    for(const change of [{source:"KB"},{amount:44},{kind:"deposit"},{kind:"withdrawal"},{kind:"refund"},{kind:"payment"}]){
+        assert.equal(rentMatch({...sample,...change},rule),false);
+    }
     const capture={source:"Shinhan",amount:"12,500원",eventId:"test"};
     const read=body=>post(body,bindings.BP_READ);
     assert.equal((await post(capture,secret())).status,401);

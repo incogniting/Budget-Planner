@@ -86,6 +86,16 @@ test("Shortcut POST to PHP, review, save and acknowledge",async t=>{
     await browser.pollInbox();
     assert.equal(browser.data.length,2);
     assert.equal((await read()).length,1);
+    const candidate={id:"rent1",source:"SOL Global",category:"Transfer",kind:"transfer",rentCandidate:true,amount:420000,date:"2026-12-15"};
+    browser.fetch=async()=>({ok:true,json:async()=>({items:[candidate]})});
+    await browser.pollInbox();
+    assert.equal(browser.data.length,2);
+    assert.equal(fields.inboxName.value,"Rent");
+    assert.equal(fields.inboxCategory.value,"Bills");
+    browser.data.push({...candidate,id:"earlier",date:"2026-12-13",category:"Bills",name:"Rent"});
+    await browser.pollInbox();
+    assert.match(fields.inboxStatus.textContent,/duplicate rent/);
+    assert.equal(fields.inboxCategory.value,"Transfer");
     await fields.disconnectInbox.onclick();
     assert.equal(browser.activeProfile.inbox,undefined);
 });
