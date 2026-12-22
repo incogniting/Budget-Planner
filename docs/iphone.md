@@ -1,6 +1,6 @@
 # iPhone transaction inbox
 
-This is a single-owner inbox. The phone can submit transactions but cannot read them. Open the dashboard in your intended KRW profile, select **iPhone Inbox**, enter the read token and review each transaction. Adding an entry saves it to this browser's encrypted profile before removing the queued copy. Discard removes it without recording a payment. Choose Remember to save the read token in the encrypted local profile. Sync runs on login and every 30 seconds with the dashboard visible and the dialog closed. Optional automatic expense recording uses the source and receipt date. Same-day amount matches require review. Use one device for imports. Disconnect removes the saved token.
+This is a single-owner inbox. The phone can submit transactions but cannot read them. Open the dashboard in your intended KRW profile, select **iPhone Inbox**, enter the read token and review each transaction. Adding an entry saves it to this browser's encrypted profile before removing the queued copy. Discard removes it without recording a payment. Choose Remember to save the read token in the encrypted local profile. Sync runs on login and every 30 seconds with the dashboard visible and the dialog closed. Open the bell to review each alert. Only confirmed entries are recorded. Matching amounts on the same day are flagged for comparison. Use one device for imports. Disconnect removes the saved token.
 
 ## Hosting
 
