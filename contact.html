@@ -341,7 +341,7 @@
                         <div class="cinfo-icon" aria-hidden="true">✉</div>
                         <div>
                             <div class="cinfo-label">Email</div>
-                            <div class="cinfo-val"><a href="mailto:samirrai@example.com">samirrai@example.com</a></div>
+                            <div class="cinfo-val"><a href="mailto:sr3790862@gmail.com">sr3790862@gmail.com</a></div>
                         </div>
                     </div>
                     <div class="cinfo-item">
@@ -458,16 +458,16 @@
 
                     <div class="send-row">
                         <button class="btn-send" id="sendBtn" onclick="sendContact()">
-                            <span aria-hidden="true">✉</span> Preview message (demo)
+                            <span aria-hidden="true">✉</span> Send message
                         </button>
-                        <p class="send-note">No data is transmitted to any server.<br>Your reply will arrive at the email you provide.</p>
+                        <p class="send-note">Only this form is submitted. If sending is unavailable, use the email draft link and press Send in your mail app.</p>
                     </div>
                 </div><!-- end form body -->
 
                 <!-- Success State -->
                 <div class="send-success" id="contactSent" role="status" aria-live="polite">
                     <div class="send-success-check" aria-hidden="true">✓</div>
-                    <h4>Message preview</h4>
+                    <h4>Message submitted</h4>
                     <p id="successMsg">Thanks for reaching out. Samir will reply within 24–48 hours.</p>
                     <div class="send-meta" id="sendMeta"></div>
                     <button class="btn-add" onclick="resetForm()" style="display:inline-block;width:auto;padding:10px 24px">← Send Another Message</button>
@@ -621,7 +621,7 @@ function showContactErr(msg) {
 }
 
 /* ── SEND CONTACT ── */
-function sendContact() {
+async function sendContact() {
     const name     = document.getElementById("cName").value.trim();
     const email    = document.getElementById("cEmail").value.trim();
     const subject  = document.getElementById("cSubject").value.trim();
@@ -659,21 +659,23 @@ function sendContact() {
     /* Loading state */
     const btn = document.getElementById("sendBtn");
     btn.disabled = true;
-    btn.innerHTML = "<span>⏳</span> Preparing preview…";
-
-    /* Simulate async send */
-    setTimeout(() => {
-        /* Build success metadata */
+    btn.textContent = "Sending…";
+    try {
+        const response = await fetch("contact.php", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({name,email,subject,message,priority,topic:selectedTopic})
+        });
+        if (!response.ok || (await response.json()).accepted !== true) throw new Error();
         const now  = new Date();
         const meta = document.getElementById("sendMeta");
         meta.innerHTML = `
             <div class="send-meta-row">Topic: <strong>${escHtml(selectedTopic)}</strong></div>
             <div class="send-meta-row">Priority: <strong>${escHtml(priority)}</strong></div>
             <div class="send-meta-row">Reply to: <strong>${escHtml(email)}</strong></div>
-            <div class="send-meta-row">Previewed at: <strong>${now.toLocaleString()}</strong></div>
+            <div class="send-meta-row">Submitted at: <strong>${now.toLocaleString()}</strong></div>
         `;
 
-        document.getElementById("successMsg").textContent = "Demo only. No message was sent or saved.";
+        document.getElementById("successMsg").textContent = "The mail server accepted your message for delivery.";
 
         /* Hide form, show success */
         document.getElementById("contactFormBody").style.display = "none";
@@ -681,7 +683,19 @@ function sendContact() {
         document.getElementById("formTitle").style.display       = "none";
         document.getElementById("formSub").style.display         = "none";
         document.getElementById("contactSent").style.display     = "block";
-    }, 900);
+    } catch {
+        const error = document.getElementById("contactErr");
+        const link = document.createElement("a");
+        link.href = "mailto:sr3790862@gmail.com?subject=" + encodeURIComponent(subject || selectedTopic)
+            + "&body=" + encodeURIComponent([name,email,selectedTopic,priority,"",message].join("\n"));
+        link.textContent = "Open draft in email app";
+        link.style.color = "inherit";
+        error.textContent = "Delivery unconfirmed. ";
+        error.append(link, " and press Send, or email sr3790862@gmail.com.");
+        error.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "Send message";
+    }
 }
 
 /* ── RESET FORM ── */
@@ -712,7 +726,7 @@ function resetForm() {
     /* Reset button */
     const btn = document.getElementById("sendBtn");
     btn.disabled = false;
-    btn.innerHTML = "<span>✉</span> Preview message (demo)";
+    btn.innerHTML = "<span>✉</span> Send message";
 
     /* Focus first field */
     document.getElementById("cName").focus();

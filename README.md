@@ -12,7 +12,7 @@ Built with HTML, CSS, and vanilla JavaScript. The interface supports English and
 - Set category targets and track progress toward individual savings goals.
 - Log debt payments and review the outstanding balance. Available funds subtract payments made during the selected period, so an unpaid balance does not count as money already spent.
 - Compare two months side by side and inspect the breakdown by category.
-- Import or export transactions as CSV or JSON. JSON preserves transaction IDs and recurring flags. Export files omit account settings and separate debt payment history.
+- Import or export transactions as CSV or JSON. JSON backups include transactions, debt payments, goals and preferences. Restoring a backup replaces this profile’s budget after confirmation. Older JSON arrays and CSV merge transactions only.
 
 ## Try it locally
 
@@ -32,12 +32,18 @@ Both screenshots use fictional transactions.
 
 ## Privacy and limitations
 
-**Use sample data only.** This is a portfolio project. The login separates local profiles, but anyone with access to the browser's storage can read or change the records.
+**Use sample data only.** This is a portfolio project. The login separates local profiles, and each profile requires its password after reloading.
 
-- Transactions and session information live in unencrypted `localStorage`. Clearing site data removes local records. There is no cloud sync or password recovery.
+- On first sign-in, existing records migrate to AES-GCM encrypted storage using a separate password-derived key. Sign in to each old profile to migrate it. Usernames and display preferences remain visible. Clearing site data deletes profiles. No cloud sync or password recovery.
 - New passwords use salted PBKDF2 with SHA-256 via Web Crypto. Password hashing does not encrypt the budget.
 - CSV and JSON files contain readable transaction details. Keep exports private and import only trusted files.
-- The contact form previews a message locally. It does not deliver email. External font providers may receive requests when you are online.
+- The contact form sends only the submitted fields to contact.php. Static hosts offer an email draft instead. External fonts may make network requests.
+
+## Contact delivery and tests
+
+Use PHP 8 with a configured mail transport for delivery. Run `php -S 127.0.0.1:8000` for local development. Configure server-side rate limits before public deployment. Acceptance by the mail transport does not guarantee inbox delivery.
+
+Run `node --test tests/profile.test.cjs` with Node 22 or newer.
 
 ## Project files
 

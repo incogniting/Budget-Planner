@@ -206,12 +206,12 @@ function applyTheme(theme) {
     document.body.classList.toggle("light-mode", theme === "light");
     const tb=document.getElementById("themeToggle"); if(tb) tb.textContent=theme==="dark"?"☀":"☾";
 }
-function toggleTheme() { applyTheme(currentTheme==="dark"?"light":"dark"); }
+function toggleTheme() { applyTheme(currentTheme==="dark"?"light":"dark"); save(); }
 
 function toggleLanguage() {
     currentLang = currentLang==="en"?"ko":"en";
     localStorage.setItem("bp_lang", currentLang);
-    applyLanguage(); render();
+    applyLanguage(); render(); save();
     showToast(t("toastLangSaved"));
 }
 
@@ -234,7 +234,19 @@ async function legacyDigest(pass) {
 
 function getUsers()   { try { return JSON.parse(localStorage.getItem("bp_users")||"{}"); } catch(e) { return {}; } }
 function saveUsers(u) { localStorage.setItem("bp_users", JSON.stringify(u)); }
-function getSession() { return localStorage.getItem("bp_session")||null; }
+localStorage.removeItem("bp_session");
+let unlocking = false;
+async function unlock(user, pass, err) {
+    if (unlocking || activeProfile) return;
+    unlocking = true;
+    try {
+        await openProfile(user, pass);
+        for (const id of ["loginPass","regPass","regPass2"]) document.getElementById(id).value="";
+        showApp(user);
+    } catch {
+        showAuthErr(err,"Unable to open encrypted storage. Check available space and use HTTPS or localhost.");
+    } finally { unlocking = false; }
+}
 
 let loginAttempts=parseInt(localStorage.getItem("bp_login_attempts")||"0"), lockUntil=parseInt(localStorage.getItem("bp_lock_until")||"0");
 
@@ -266,8 +278,7 @@ async function login() {
     loginAttempts=0; lockUntil=0;
     localStorage.removeItem("bp_login_attempts");
     localStorage.removeItem("bp_lock_until");
-    localStorage.setItem("bp_session",user);
-    showApp(user);
+    await unlock(user, pass, err);
 }
 
 function checkLock(err) {
@@ -301,22 +312,14 @@ async function register() {
     if (users[user]) { showAuthErr(err,t("errUserTaken")); return; }
     users[user]=await hashPassword(pass);
     saveUsers(users);
-    localStorage.setItem("bp_session",user);
-    showApp(user);
+    await unlock(user, pass, err);
 }
 
-function logout() {
-    localStorage.removeItem("bp_session");
-    data=[]; currentFilter=null; searchQuery="";
-    document.getElementById("loginUser").value="";
-    document.getElementById("loginPass").value="";
-    document.querySelectorAll(".pass-wrap input[type='text']").forEach(i=>i.type="password");
-    document.querySelectorAll(".eye-btn").forEach(b=>b.classList.remove("visible"));
-    switchTab("login");
-    document.getElementById("welcomeMsg").style.display="none";
-    document.getElementById("btnLogout").style.display="none";
-    clearTimeout(sessionTimer);
-    showPublicPage("login");
+async function logout() {
+    activeProfile = null;
+    document.body.hidden = true;
+    await writes;
+    location.reload();
 }
 
 let sessionTimer;
@@ -335,26 +338,15 @@ function showApp(user) {
     const locale=currentLang==="ko"?"ko-KR":"en-US";
     document.getElementById("monthLabel").textContent=new Date().toLocaleDateString(locale,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
     document.getElementById("fDate").value=today();
-    loadSettings(); loadData(); render(); renderSavingsGoals();
+    render(); renderSavingsGoals();
     // Fix #8: Auto-apply recurring entries on login (silent — no toast spam)
     autoApplyRecurring();
     showPage("dashboard"); resetSessionTimer(); checkStorageUsage();
 }
 
 function autoApplyRecurring() {
-    const thisM=currentMonthStr();
-    const lastRun=localStorage.getItem("bp_recurring_run_"+getSession());
-    if(lastRun===thisM) return; // already applied this month
-    let added=0;
-    data.filter(i=>i.recurring).forEach(item=>{
-        const exists=data.some(i=>i.name.toLowerCase()===item.name.toLowerCase()&&i.category===item.category&&i.date.slice(0,7)===thisM&&i.id!==item.id);
-        if (!exists) {
-            data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:item.name,amount:item.amount,category:item.category,date:`${thisM}-${item.date.slice(8,10)}`,recurring:true});
-            added++;
-        }
-    });
-    if(added>0){ save(); render(); localStorage.setItem("bp_recurring_run_"+getSession(),thisM); showToast(`${added} recurring ${added===1?t("item"):t("items")} applied automatically.`); }
-    else { localStorage.setItem("bp_recurring_run_"+getSession(),thisM); }
+    const added = carryForward(currentMonthStr());
+    if (added) { save(); render(); }
 }
 
 function showAuthErr(el,msg) {
@@ -371,30 +363,7 @@ let payDebtTargetId=null;
 let budgetGoals={Income:0,Expenses:0,Bills:0,Savings:0,Debt:0};
 let savingsGoalsList=[];
 
-function dataKey()         { const u=getSession(); return u?"budgetData_"+u:"budgetData"; }
-function settingsKey()     { const u=getSession(); return u?"bp_settings_"+u:"bp_settings"; }
-
-function loadData() {
-    try { const s=localStorage.getItem(dataKey()); data=s?JSON.parse(s):[]; if(!Array.isArray(data)) data=[]; }
-    catch(e) { data=[]; }
-    try { const p=localStorage.getItem(dataKey()+"_debtPayments"); debtPayments=p?JSON.parse(p):{}; if(typeof debtPayments!=="object"||Array.isArray(debtPayments)) debtPayments={}; }
-    catch(e) { debtPayments={}; }
-}
-function save() {
-    try { localStorage.setItem(dataKey(),JSON.stringify(data)); localStorage.setItem(dataKey()+"_debtPayments",JSON.stringify(debtPayments)); checkStorageUsage(); }
-    catch(e) { alert("Storage unavailable. Data won't persist."); }
-}
-function loadSettings() {
-    try {
-        const s=JSON.parse(localStorage.getItem(settingsKey())||"{}");
-        if (s.budgetGoals) budgetGoals=s.budgetGoals;
-        if (s.savingsGoals) savingsGoalsList=s.savingsGoals;
-        if (s.currency) { currentCurrency=s.currency; localStorage.setItem("bp_currency",s.currency); }
-    } catch(e) {}
-}
-function saveSettings() {
-    localStorage.setItem(settingsKey(),JSON.stringify({budgetGoals,savingsGoals:savingsGoalsList,currency:currentCurrency}));
-}
+const saveSettings = save;
 
 // ════════════════════════════════════════════
 //  TOAST NOTIFICATIONS
@@ -417,7 +386,7 @@ function csvName(value) {
     return '"' + prefix + name.replace(/"/g, '""') + '"';
 }
 
-function validateTransaction({id, name, amount, category, date, recurring = false}) {
+function validateTransaction({id, name, amount, category, date, recurring = false, billingDay}) {
     if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || id in Object.prototype ||
         typeof name !== "string" || !name.trim() || name.length > 500 ||
         !Number.isFinite(amount) || amount <= 0 ||
@@ -426,7 +395,8 @@ function validateTransaction({id, name, amount, category, date, recurring = fals
         new Date(date).toISOString().slice(0,10) !== date || typeof recurring !== "boolean") {
         throw new Error("Invalid transaction");
     }
-    return {id, name, amount, category, date, recurring};
+    if (billingDay !== undefined && (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31)) throw new Error();
+    return {id, name, amount, category, date, recurring, billingDay};
 }
 
 function exportCSV() {
@@ -436,8 +406,8 @@ function exportCSV() {
     showToast(t("toastExported"));
 }
 function exportJSON() {
-    if (!data.length) { showToast("No data to export.","error"); return; }
-    downloadFile(JSON.stringify(data,null,2),"budget-export.json","application/json");
+    if (confirm("JSON includes readable financial data, payments and settings. Save it somewhere private?"))
+        downloadFile(JSON.stringify(snapshot(),null,2),"budget-backup.json","application/json");
     showToast(t("toastExported"));
 }
 function downloadFile(content,filename,type) {
@@ -466,7 +436,13 @@ function importData() {
                                 amount:Number(amount),category:category.trim(),date:date.trim()};
                     });
                 }
-                if (!Array.isArray(imported)) throw new Error();
+                if (!Array.isArray(imported)) {
+                    const state = parseBackup(imported);
+                    if (!confirm("Replace transactions, payments and settings with this backup?")) return;
+                    restoreState(state);
+                    save(); render(); renderSavingsGoals(); showToast(t("toastImported"));
+                    return;
+                }
                 const ids=new Set(data.map(i=>i.id));
                 const rows = imported.map(validateTransaction);
                 for (const row of rows) {
@@ -507,6 +483,7 @@ function addItem() {
 
 function deleteItem(id) { pendingDeleteId=String(id); document.getElementById("deleteModal").classList.add("open"); }
 function confirmDelete() {
+    delete debtPayments[pendingDeleteId];
     data=data.filter(i=>String(i.id)!==String(pendingDeleteId));
     pendingDeleteId=null; save(); render(); closeDel(); showToast(t("toastDeleted"),"info");
 }
@@ -531,7 +508,14 @@ function saveEdit() {
     if (!name) { showErr(errEl,t("errNameEmpty")); return; }
     if (!Number.isFinite(amount)||amount<=0) { showErr(errEl,t("errValidAmount2")); return; }
     const idx=data.findIndex(i=>String(i.id)===String(editingId));
-    if (idx!==-1) { data[idx]={...data[idx],name,amount,category,date}; save(); render(); }
+    if (idx !== -1) {
+        const item = data[idx];
+        if (debtPayments[item.id]?.length && category !== "Debt") {
+            showErr(errEl,"Remove payments before changing the debt category."); return;
+        }
+        if (date !== item.date) delete item.billingDay;
+        data[idx]={...item,name,amount,category,date}; save(); render();
+    }
     closeEdit(); showToast(t("toastSaved"));
 }
 function closeEdit() { document.getElementById("editModal").classList.remove("open"); editingId=null; }
@@ -919,15 +903,7 @@ function deleteSavingsGoal(i) { savingsGoalsList.splice(i,1); saveSettings(); re
 //  RECURRING ENTRIES
 // ════════════════════════════════════════════
 function applyRecurring() {
-    const thisM=currentMonthStr();
-    let added=0;
-    data.filter(i=>i.recurring).forEach(item=>{
-        const exists=data.some(i=>i.name.toLowerCase()===item.name.toLowerCase()&&i.category===item.category&&i.date.slice(0,7)===thisM&&i.id!==item.id);
-        if (!exists) {
-            data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:item.name,amount:item.amount,category:item.category,date:`${thisM}-${item.date.slice(8,10)}`,recurring:true});
-            added++;
-        }
-    });
+    const added = carryForward(currentMonthStr());
     // Fix #12: Visual feedback pulse on button
     const btn=document.getElementById("btnApplyRecurring");
     if(btn){ btn.classList.add("btn-recurring-pulse"); setTimeout(()=>btn.classList.remove("btn-recurring-pulse"),600); }
@@ -1054,6 +1030,4 @@ function togglePass(inputId,btn) {
 // ════════════════════════════════════════════
 applyTheme(currentTheme);
 applyLanguage();
-const session=getSession();
-if(session){document.getElementById("welcomeMsg").style.display="inline";document.getElementById("btnLogout").style.display="inline-flex";showApp(session);}
-else showPublicPage("login");
+showPublicPage("login");
