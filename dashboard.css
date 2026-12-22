@@ -1,0 +1,170 @@
+/* Shared dashboard palette */
+body.signed-in {
+    --bg:#090f19; --surface:#111b29; --surface-2:#182535; --text:#f4f7fc;
+    --border:#273444; --muted:#a6b4c5; --mint:#73f4cb; --accent:var(--mint);
+    --coral:#ff8d83; --rail:#0b121d; --wash:#15382f;
+    background:var(--bg); color:var(--text); color-scheme:dark;
+}
+body.signed-in.light-mode {
+    --bg:#f2f6f8; --surface:white; --surface-2:#edf3f6; --text:#132335;
+    --border:#d9e2e8; --muted:#516478; --mint:#007357; --coral:#b43e36;
+    --rail:#fafcfd; --wash:#d4f7e9; color-scheme:light;
+}
+.signed-in #publicHeader,.signed-in [hidden],.mobileBrand,#mobileAdd { display:none!important }
+.shell { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; display:grid; grid-template-columns:clamp(212px,20vw,262px) minmax(0,1fr); min-height:100dvh; letter-spacing:-.02em }
+.shell button { appearance:none; font:inherit; color:inherit; background:none; border:0; cursor:pointer; letter-spacing:inherit }
+.shell :focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+.shell h2 { font:700 21px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; letter-spacing:-.035em; margin:0 }
+.shell .glyph { width:23px; height:23px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; display:block; flex:none }
+.rail { height:100dvh; position:sticky; top:0; display:flex; flex-direction:column; background:var(--rail); border-right:1px solid var(--border); padding:42px 17px 25px }
+.brand { display:flex; gap:12px; align-items:center; font-weight:730; letter-spacing:-.045em; font-size:21px; padding:0 8px }
+.brand i { width:22px;height:22px; transform:rotate(45deg);border-radius:5px; background:linear-gradient(135deg,#98ffe4,#44daae 52%,#29947c 53%,#83ffda); flex:none }
+#primaryNav { display:grid; gap:10px; margin-top:56px }
+#primaryNav button,.identity { display:flex; align-items:center; gap:16px; padding:16px; border-radius:12px; color:var(--muted); font-weight:600; text-align:left }
+#primaryNav button:hover,.shell .identity:hover,.shell .ledgerRow:hover { background:var(--surface-2); color:var(--text) }
+#primaryNav button[aria-current=page] { background:linear-gradient(90deg,var(--wash),color-mix(in srgb,var(--mint) 10%,var(--rail))); color:var(--mint) }
+.shell .identity { margin-top:auto; border-top:1px solid var(--border); border-radius:0; padding:22px 10px 0 }
+.identity strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#initials { display:grid; place-items:center; background:#205948; color:#cfffee; font-weight:700; width:42px; height:42px; border-radius:50%; flex:none }
+.workspace { width:100%; max-width:1400px; margin:auto; margin-top:0; padding:clamp(22px,3vw,48px); min-width:0 }
+.topline,.panelHead,.flows,.period,.bankPick,.shell .primary,#privacy { display:flex; align-items:center }
+.topline { gap:18px; margin-bottom:28px }
+.period,.bankPick { position:relative; min-width:0; gap:8px }
+.period { font-size:clamp(23px,2.45vw,36px); font-weight:700; letter-spacing:-.04em; margin-right:auto }
+.period select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.period:focus-within { outline:2px solid var(--mint); border-radius:8px }
+.shell select,.shell .search-input { font:inherit; font-size:15px; color:var(--text); min-width:0; border:1px solid var(--border); border-radius:10px; padding:0 14px; height:46px; background-color:var(--surface); cursor:pointer }
+.shell .bankPick select { appearance:none; padding-right:36px; font-weight:550; max-width:190px }
+.bankPick i { position:absolute; right:12px; pointer-events:none }
+.bankPick .glyph { width:16px }
+#bell { display:grid; place-items:center; flex:none; position:relative; width:44px; height:44px }
+#bell .glyph { width:26px; height:26px }
+#badge { position:absolute; top:0; right:0; border-radius:25px; padding:1px 5px; font-size:12px; background:#72f6ca; color:#0c211e; font-weight:750 }
+.shell .primary,#primaryNav #mobileAdd { color:#06261f; background:linear-gradient(120deg,#65eabe,#99ffe1); font-weight:650 }
+.shell .primary { height:46px; padding:0 18px; border-radius:11px; gap:6px; white-space:nowrap }
+.balanceCard,.panel { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:clamp(18px,2vw,30px); min-width:0 }
+.balanceCard { display:flex; align-items:center; background:linear-gradient(115deg,#143338,#0f222a 85%); border-color:#265052; padding:clamp(22px,2.6vw,42px); overflow:hidden; margin-bottom:24px; gap:24px }
+.light-mode .balanceCard { background:linear-gradient(115deg,#d8faef,#e6f5f8); border-color:#b0dfd6 }
+.balanceCopy { min-width:0; flex:1 1 auto }
+#privacy { gap:12px; min-height:36px; color:var(--text); opacity:.86; font-weight:500; font-size:17px }
+#net { display:block; font-size:clamp(36px,4.6vw,70px); line-height:1.2; letter-spacing:-.055em; margin:6px 0 24px; overflow-wrap:anywhere }
+.flows { gap:clamp(16px,2vw,34px); align-items:start }
+.flows div { min-width:0 }
+.flows div+div { border-left:1px solid color-mix(in srgb,var(--text) 20%,transparent); padding-left:clamp(16px,2vw,34px) }
+.flows b { display:block; margin-top:5px; font-size:clamp(16px,1.8vw,26px); letter-spacing:-.035em; overflow-wrap:anywhere }
+#cashIn,.positive,.shell .link { color:var(--mint) }
+#cashOut,#removeRow { color:var(--coral) }
+#sparkline { width:41%; flex:0 1 41%; min-width:0; height:156px }
+.homeGrid { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:22px; align-items:stretch }
+.recent { grid-row:span 2 }
+.panelHead { justify-content:space-between; gap:6px; flex-wrap:wrap }
+.shell .link,.editTools .link { font-size:14px; font-weight:600; padding:10px 0; border:none; background:none; cursor:pointer }
+#recentRows,#dueRows,#quickLinks { margin-top:14px }
+.shell .ledgerRow { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; width:100%; padding:17px 0; text-align:left }
+.ledgerRow+.ledgerRow { border-top:1px solid var(--border) }
+.ledgerRow strong,.ledgerRow small { display:block; overflow-wrap:anywhere }
+.ledgerRow strong { font-weight:620 }
+.ledgerRow small { font-size:13px; color:var(--muted); margin-top:5px; letter-spacing:0 }
+.ledgerRow b { font-weight:650; text-align:right; overflow-wrap:anywhere; max-width:15ch }
+.bubble { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:#293c55; color:#b7d6ff }
+.bubble.Savings,.bubble.Income,.bubble.Refund,.bubble.coffee { background:#174438; color:#96f8ce }
+.bubble.Travel { background:#24465d; color:#b7e6ff }
+.bubble.Expenses,.bubble.Debt { background:#503339; color:#ffb5a7 }
+.shell .billRow,#quickLinks button,.shell .toolbar-actions button { background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:14px; gap:10px }
+#quickLinks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+#quickLinks button { display:grid; justify-items:center; align-content:center; padding:18px 3px; font-weight:600; font-size:14px }
+#quickLinks button:hover,.shell .toolbar-actions button:hover { border-color:var(--mint) }
+#quickLinks .glyph { width:28px; height:28px; color:var(--mint) }
+.quiet,#profileView p { margin:16px 0; color:var(--muted); line-height:1.5; overflow-wrap:anywhere }
+.historyTools { display:grid; grid-template-columns:2fr 1fr 1fr; gap:12px; margin:20px 0 }
+.shell .search-input { width:100%; cursor:text }
+#analyticsView .bank-strip { grid-template-columns:1fr 1fr }
+#analyticsView .dashboard { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#analyticsView .charts { grid-template-columns:minmax(0,1fr) minmax(300px,40%) }
+#analyticsView .insights-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#entryDialog { background:var(--surface); border:1px solid var(--border); border-radius:18px; margin:auto; width:min(460px,94vw); max-height:90dvh; overflow:auto; color:var(--text) }
+#entryDialog::backdrop { background:#030912bd; backdrop-filter:blur(5px) }
+#entryDialog .form-card { border:none; transform:none; margin:0; padding:24px }
+#entryDialog .form-row { display:grid; grid-template-columns:minmax(0,1fr) }
+#entryDialog .field { width:100%; min-width:0 }
+#entryDialog .btn-add { width:100%; min-height:46px }
+.dismiss { position:absolute; top:8px; right:10px; width:42px; height:42px; background:none; border:0; color:var(--text); font-size:26px; cursor:pointer; z-index:1 }
+.editTools { display:flex; justify-content:space-between }
+#payRow { color:var(--accent) }
+.signed-in .overlay .mbox { max-height:90dvh; overflow:auto }
+@media(max-width:1120px){
+    .shell { grid-template-columns:190px minmax(0,1fr) }
+    .rail { padding:32px 10px }
+    .brand { font-size:18px; gap:9px }
+    .brand i { width:18px; height:18px }
+    .workspace { padding:22px }
+    .homeGrid { grid-template-columns:minmax(0,1.3fr) minmax(290px,1fr); gap:14px }
+    .topline { gap:8px }
+    #sparkline { flex-basis:31% }
+    #analyticsView .charts { grid-template-columns:minmax(0,1fr) }
+    .shell .billRow { padding:9px; gap:8px; font-size:14px }
+}
+@media(max-width:920px){
+    .shell { display:flex; flex-direction:column; height:100dvh; min-height:0 }
+    .rail { position:static; order:2; flex:none; height:auto; padding:8px 6px calc(8px + env(safe-area-inset-bottom)); border:0; border-top:1px solid var(--border) }
+    .rail .brand,.shell .identity,#newEntry { display:none }
+    #primaryNav { grid-template-columns:repeat(5,minmax(0,1fr)); gap:0; margin:0 }
+    #primaryNav button { font-size:11px; flex-direction:column; justify-content:center; gap:4px; padding:4px 0; text-align:center }
+    #primaryNav button[aria-current=page] { background:none }
+    #primaryNav #mobileAdd { display:flex!important; width:48px; height:48px; justify-self:center; border-radius:50% }
+    .workspace { padding:12px 16px 20px; position:relative; flex:1; min-height:0; overflow-y:auto; margin:0 }
+    .mobileBrand { display:flex!important; height:44px; align-items:center; margin-right:48px }
+    .mobileBrand .brand { padding-left:3px; font-size:20px }
+    #bell { position:absolute; top:12px; right:12px }
+    .topline { margin:10px 0 16px }
+    .shell .period { font-size:clamp(18px,5.2vw,24px); gap:3px }
+    .period .glyph { width:18px }
+    .shell .bankPick select { font-size:14px!important; max-width:36vw; min-height:40px; height:40px; padding:0 26px 0 10px }
+    .bankPick i { right:8px }
+    #toastContainer { bottom:calc(90px + env(safe-area-inset-bottom)) }
+}
+@media(max-width:720px){
+    .workspace { padding-inline:clamp(12px,4vw,20px) }
+    .balanceCard { margin:0; padding:16px 18px 20px; border-radius:16px }
+    #sparkline { display:none }
+    #net { font-size:clamp(30px,8.5vw,43px); margin:4px 0 17px }
+    #privacy { font-size:14px; min-height:32px }
+    #privacy .glyph { width:20px }
+    .flows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0; font-size:13px }
+    .flows b { font-size:clamp(14px,4vw,19px) }
+    .flows div+div { padding-left:12px }
+    .homeGrid { display:flex; flex-direction:column; gap:14px; margin-top:14px }
+    .shortcuts { order:-2 }
+    .upcoming { order:-1 }
+    .shortcuts,.upcoming { background:transparent; padding:0; border:0 }
+    .shortcuts h2,.upcoming h2,.upcoming:has(.quiet) { display:none }
+    #quickLinks,#dueRows { margin:0 }
+    #quickLinks button { min-height:72px; font-size:13px; padding:9px 4px; gap:6px }
+    #quickLinks .glyph { width:23px; height:23px }
+    .shell .billRow { padding:12px; background:var(--surface); gap:10px }
+    .panel:not(.shortcuts,.upcoming) { padding:14px; border-radius:15px }
+    .shell h2 { font-size:clamp(16px,4.4vw,20px) }
+    .shell .link { font-size:13px }
+    #recentRows { margin:0 }
+    .shell .ledgerRow { font-size:14px; gap:10px; padding-block:13px }
+    .bubble { width:36px; height:36px }
+    .bubble .glyph { width:20px; height:20px }
+    .ledgerRow small { font-size:12px }
+    .historyTools { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+    .historyTools .search-input { grid-column:1/-1 }
+    .historyTools select { width:100%; padding:0 6px }
+    #analyticsView .dashboard { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    #analyticsView .chart-card { padding:14px }
+    .shell .toolbar-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .shell .toolbar-actions button { padding:10px 6px; font-size:14px }
+    #recentRows .ledgerRow:nth-child(n+4) { display:none }
+}
+#bankDialog { margin:auto; width:min(92vw,380px); max-height:85dvh; border:1px solid var(--border); border-radius:16px; color:var(--text); background:var(--surface); padding:22px }
+#bankDialog::backdrop { background:#030912bc }
+#bankChoices { display:grid; gap:6px; margin-top:20px }
+#bankChoices button { text-align:left; font-size:16px; padding:12px }
+#bankChoices button[aria-pressed=true] { color:var(--mint); border-color:var(--mint) }
+.signed-in[data-view=profile] .period,.signed-in[data-view=profile] .bankPick { display:none }
+.signed-in[data-view=profile] .topline { justify-content:flex-end }
+@media(max-width:920px){.signed-in[data-view=profile] .topline { margin:0 0 10px } }
+@media(min-width:921px) and (max-height:510px){.rail{overflow-y:auto}#primaryNav{margin-top:12px}}

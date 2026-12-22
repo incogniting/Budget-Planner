@@ -347,6 +347,7 @@ function resetSessionTimer() {
     if (!getSession()) return;
     sessionTimer=setTimeout(()=>{ if(getSession()){ showToast("Session expired. Please log in again.","info"); logout(); } },30*60*1000);
 }
+document.addEventListener("pointerdown",resetSessionTimer);
 document.addEventListener("mousemove",resetSessionTimer);
 document.addEventListener("keypress",resetSessionTimer);
 
@@ -357,17 +358,14 @@ function showApp(user) {
     const locale=currentLang==="ko"?"ko-KR":"en-US";
     document.getElementById("monthLabel").textContent=new Date().toLocaleDateString(locale,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
     document.getElementById("fDate").value=today();
+    if (typeof startDashboard==="function") startDashboard();
     render(); renderSavingsGoals();
-    // Fix #8: Auto-apply recurring entries on login (silent — no toast spam)
-    autoApplyRecurring();
+
     showPage("dashboard"); resetSessionTimer(); checkStorageUsage();
     if (typeof startInbox === "function") startInbox();
 }
 
-function autoApplyRecurring() {
-    const added = carryForward(currentMonthStr());
-    if (added) { save(); render(); }
-}
+
 
 function showAuthErr(el,msg) {
     el.textContent=msg; el.style.display="block";
@@ -377,7 +375,7 @@ function showAuthErr(el,msg) {
 // ════════════════════════════════════════════
 //  STATE
 // ════════════════════════════════════════════
-let data=[], editingId=null, pendingDeleteId=null, currentFilter=null, searchQuery="", sortState={};
+let data=[], editingId=null, pendingDeleteId=null, currentFilter=null;
 let debtPayments={};
 let payDebtTargetId=null;
 let budgetGoals={Income:0,Expenses:0,Bills:0,Savings:0,Debt:0};
@@ -513,6 +511,7 @@ function addItem() {
     save(); render();
     document.getElementById("fName").value=""; document.getElementById("fAmount").value="";
     document.getElementById("fDate").value=today(); document.getElementById("fRecurring").checked=false;
+    document.getElementById("entryDialog").close();
     showToast(t("toastAdded"));
 }
 
@@ -527,6 +526,7 @@ function closeDel() { document.getElementById("deleteModal").classList.remove("o
 function openEdit(id) {
     const item=data.find(i=>String(i.id)===String(id)); if (!item) return;
     editingId=String(id);
+    document.getElementById("payRow").hidden=item.category!=="Debt";
     document.getElementById("eBank").value=bankOf(item);
     document.getElementById("eName").value=item.name; document.getElementById("eAmount").value=item.amount;
     document.getElementById("eCategory").value=item.category; document.getElementById("eDate").value=(item.date||"").slice(0,10);
@@ -614,112 +614,21 @@ function closePayDebt() { document.getElementById("payDebtModal").classList.remo
 // ════════════════════════════════════════════
 //  SEARCH & FILTER & SORT
 // ════════════════════════════════════════════
-function onSearch() { searchQuery=document.getElementById("searchInput").value.toLowerCase(); render(); }
-
-function filterByMonth() {
-    const val=document.getElementById("monthFilter").value;
-    if (!val) { clearFilter(); return; }
-    currentFilter=val;
-    const [y,m]=val.split("-");
-    const months=currentLang==="ko"
-        ?["1월","2월","3월","4월","5월","6월","7월","8월","9월","10월","11월","12월"]
-        :["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    document.getElementById("filterStatus").textContent=`${t("showing")}: ${months[+m-1]} ${y}`;
-    render();
-}
-function clearFilter() { currentFilter=null; document.getElementById("monthFilter").value=""; document.getElementById("filterStatus").textContent=""; render(); }
-
-function sortTable(tableId,col) {
-    if (!sortState[tableId]) sortState[tableId]={col,dir:"asc"};
-    else if (sortState[tableId].col===col) sortState[tableId].dir=sortState[tableId].dir==="asc"?"desc":"asc";
-    else sortState[tableId]={col,dir:"asc"};
-    render();
-}
-
-// ════════════════════════════════════════════
-//  RENDER
-// ════════════════════════════════════════════
 function render() {
     const bank=document.getElementById("bankFilter").value;
     const account=bank==="all"?data:data.filter(row=>bankOf(row)===bank);
     let display=currentFilter?account.filter(i=>i.date.slice(0,7)===currentFilter):[...account];
-    if (searchQuery) display=display.filter(i=>i.name.toLowerCase().includes(searchQuery));
     for(const group of ["Travel","Refund"]){
         const sum=display.filter(i=>i.category===group).reduce((n,i)=>n+i.amount,0);
         document.getElementById(group.toLowerCase()+"Total").textContent=currentCurrency+fmt(sum);
     }
-    const transfers=display.filter(item=>item.category==="Transfer");
-    document.getElementById("transferPanel").hidden=!transfers.length;
-    document.getElementById("transferRows").innerHTML=transfers.map(item=>
-        `<div class="transfer-row"><span>${esc(item.name)} · ${esc(bankOf(item))} · ${fmtDate(item.date)}</span>
-        <strong>${esc(currentCurrency)}${fmt(item.amount)}</strong>
-        <button class="btn-edit" data-id="${item.id}" aria-label="Edit">✎</button>
-        <button class="btn-del" data-id="${item.id}" aria-label="Delete">✕</button></div>`).join("");
+    const records=display;
     display=budgetRows(display);
 
     const cats=["Income","Expenses","Bills","Savings","Debt"];
     const totals={Income:0,Expenses:0,Bills:0,Savings:0,Debt:0};
     const counts={Income:0,Expenses:0,Bills:0,Savings:0,Debt:0};
-    cats.forEach(c=>{ document.getElementById(c.toLowerCase()+"Table").innerHTML=""; });
     display.forEach(i=>{ totals[i.category]+=i.amount; counts[i.category]++; });
-
-    cats.forEach(cat=>{
-        const tableId=cat.toLowerCase()+"Table";
-        let rows=display.filter(i=>i.category===cat);
-        if (sortState[tableId]) {
-            const {col,dir}=sortState[tableId];
-            rows.sort((a,b)=>{
-                const va=col==="amount"?a.amount:(a[col]||"").toLowerCase();
-                const vb=col==="amount"?b.amount:(b[col]||"").toLowerCase();
-                return va<vb?(dir==="asc"?-1:1):va>vb?(dir==="asc"?1:-1):0;
-            });
-        }
-        const tbody=document.getElementById(tableId);
-        rows.forEach(item=>{
-            const tr=document.createElement("tr");
-            if (item.category==="Debt") {
-                const payments=(debtPayments[item.id]||[]);
-                const paid=payments.reduce((s,p)=>s+p.amount,0);
-                const remaining=Math.max(0,item.amount-paid);
-                const paidPct=item.amount>0?Math.min(100,Math.round((paid/item.amount)*100)):0;
-                const isFullyPaid=remaining===0;
-                tr.innerHTML=`
-                    <td>${esc(item.name)}${item.recurring?` <span class="recurring-badge" title="${t("recurring")}">↻</span>`:""}
-                        <div class="debt-progress-wrap">
-                            <div class="debt-progress-bar"><div class="debt-progress-fill" style="width:${paidPct}%"></div></div>
-                            <span class="debt-paid-label">${currentCurrency}${fmt(paid)} paid (${paidPct}%)</span>
-                        </div>
-                    </td>
-                    <td class="td-amt">
-                        <span class="debt-original">${currentCurrency}${fmt(item.amount)}</span>
-                        <span class="debt-remaining ${isFullyPaid?"debt-paid-off":""}">${isFullyPaid?"✓ Paid off":"↳ "+currentCurrency+fmt(remaining)+" left"}</span>
-                    </td>
-                    <td class="td-date">${fmtDate(item.date)}</td>
-                    <td class="td-act">
-                        ${!isFullyPaid?`<button class="btn-pay" data-id="${esc(item.id)}" title="Log a payment">💳</button>`:""}
-                        <button class="btn-edit" data-id="${esc(item.id)}">✎</button>
-                        <button class="btn-del"  data-id="${esc(item.id)}">✕</button>
-                    </td>`;
-            } else {
-                tr.innerHTML=`
-                    <td>${esc(item.name)}${item.recurring?` <span class="recurring-badge" title="${t("recurring")}">↻</span>`:""}
-                    <small class="bank-tag">${esc([bankOf(item)!==item.name?bankOf(item):"",item.tag].filter(Boolean).join(" · "))}</small></td>
-                    <td class="td-amt">${currentCurrency}${fmt(item.amount)}</td>
-                    <td class="td-date">${fmtDate(item.date)}</td>
-                    <td class="td-act">
-                        <button class="btn-edit" data-id="${esc(item.id)}">✎</button>
-                        <button class="btn-del"  data-id="${esc(item.id)}">✕</button>
-                    </td>`;
-            }
-            tbody.appendChild(tr);
-        });
-    });
-
-    document.querySelectorAll(".btn-edit").forEach(b=>b.onclick=()=>openEdit(b.dataset.id));
-    document.querySelectorAll(".btn-del").forEach(b=>b.onclick=()=>deleteItem(b.dataset.id));
-    document.querySelectorAll(".btn-pay").forEach(b=>b.onclick=()=>openPayDebt(b.dataset.id));
-    cats.forEach(c=>{ document.getElementById(c.toLowerCase()+"Empty").style.display=counts[c]===0?"block":"none"; });
-
     document.getElementById("incomeTotal").textContent=fmt(totals.Income);
     document.getElementById("expensesTotal").textContent=fmt(totals.Expenses);
     document.getElementById("billsTotal").textContent=fmt(totals.Bills);
@@ -735,9 +644,11 @@ function render() {
     document.getElementById("savingsCount").textContent=cnt(counts.Savings);
     document.getElementById("debtCount").textContent=cnt(counts.Debt);
 
-    const debtPaid = totals.Debt - debtRemaining;
+    const repayments=account.flatMap(item=>item.category==="Debt"?(debtPayments[item.id]||[]).filter(p=>!currentFilter || p.date.slice(0,7)===currentFilter):[]);
+    const debtPaid=repayments.reduce((n,p)=>n+p.amount,0);
     const left=totals.Income-(totals.Expenses+totals.Bills+totals.Savings+debtPaid);
     document.getElementById("amountLeft").textContent=fmt(Math.abs(left));
+    if(typeof paintDashboard==="function") paintDashboard(records,totals,left,repayments);
     const box=document.getElementById("leftBox");
     if (left<0) { box.className="box b-left neg"; document.getElementById("leftIcon").textContent="✕"; document.getElementById("leftLabel").textContent=t("overBudget"); }
     else         { box.className="box b-left pos"; document.getElementById("leftIcon").textContent="✓"; document.getElementById("leftLabel").textContent=t("availableToSpend"); }
@@ -806,8 +717,8 @@ function renderDonut(totals) {
 }
 
 function renderComparison(rows=budgetRows(data)) {
-    const now=new Date();
-    const thisM=currentMonthStr();
+    const thisM=currentFilter||currentMonthStr();
+    const now=new Date(thisM+"-01T12:00:00");
     const prev=new Date(now.getFullYear(),now.getMonth()-1,1);
     const lastM=`${prev.getFullYear()}-${String(prev.getMonth()+1).padStart(2,"0")}`;
     const cats=["Income","Expenses","Bills","Savings","Debt"];
@@ -833,24 +744,27 @@ function renderComparison(rows=budgetRows(data)) {
         </div>`;
     }).join("");
     const leg=document.getElementById("compLegend");
-    if (leg) leg.innerHTML=`<span class="comp-leg-dot" style="background:var(--accent)"></span>${t("thisMonth")}&nbsp;&nbsp;<span class="comp-leg-dot" style="background:var(--accent);opacity:0.35"></span>${t("lastMonth")}`;
+    if (leg) leg.innerHTML=`<span class="comp-leg-dot" style="background:var(--accent)"></span>${thisM}&nbsp;&nbsp;<span class="comp-leg-dot" style="background:var(--accent);opacity:0.35"></span>${lastM}`;
 }
 
 function renderInsights(totals,rows=budgetRows(data)) {
     const now=new Date();
-    const daysInMonth=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
-    const daysLeft=daysInMonth-now.getDate();
+    const month=currentMonthStr();
+    const selected=new Date((currentFilter||month)+"-01T12:00:00");
+    const daysInMonth=new Date(selected.getFullYear(),selected.getMonth()+1,0).getDate();
+    const elapsed=currentFilter===month?now.getDate():currentFilter && currentFilter<month?daysInMonth:0;
+    const daysLeft=currentFilter?daysInMonth-elapsed:"–";
     const totalSpend=totals.Expenses+totals.Bills;
-    const avgDaily=now.getDate()>0?totalSpend/now.getDate():0;
+    const avgDaily=elapsed?totalSpend/elapsed:0;
     const savRate=totals.Income>0?Math.round((totals.Savings/totals.Income)*100):0;
     const savColor=savRate>=20?"#22d3a5":savRate>=10?"#f97316":"#ef4444";
-    const thisM=currentMonthStr();
-    const biggest=rows.filter(i=>i.category==="Expenses"&&i.amount>0&&i.date.slice(0,7)===thisM).sort((a,b)=>b.amount-a.amount)[0];
+    const thisM=currentFilter;
+    const biggest=rows.filter(i=>i.category==="Expenses"&&i.amount>0&&(!thisM||i.date.slice(0,7)===thisM)).sort((a,b)=>b.amount-a.amount)[0];
     const s=(id,h)=>{ const el=document.getElementById(id); if(el) el.innerHTML=h; };
     s("insightSavRate",`<span style="color:${savColor};font-size:22px;font-weight:700">${savRate}%</span>`);
     s("insightBiggest",biggest?`<span style="font-size:13px;font-weight:600">${esc(biggest.name)}<br><span style="color:var(--muted)">${currentCurrency}${fmt(biggest.amount)}</span></span>`:`<span style="color:var(--muted);font-size:13px">–</span>`);
     s("insightDaysLeft",`<span style="font-size:22px;font-weight:700">${daysLeft}</span>`);
-    s("insightAvgDaily",`<span style="font-size:16px;font-weight:700">${currentCurrency}${fmt(Math.round(avgDaily))}</span>`);
+    s("insightAvgDaily",`<span style="font-size:16px;font-weight:700">${elapsed?currentCurrency+fmt(Math.round(avgDaily)):"–"}</span>`);
 }
 
 function pol(deg) { const r=deg*Math.PI/180; return {x:60+45*Math.cos(r),y:60+45*Math.sin(r)}; }
@@ -956,6 +870,7 @@ function deleteSavingsGoal(i) { savingsGoalsList.splice(i,1); saveSettings(); re
 //  RECURRING ENTRIES
 // ════════════════════════════════════════════
 function applyRecurring() {
+    if(!confirm(currentLang==="ko"?"이번 달 반복 항목을 추가할까요?":"Add all missing recurring entries for this month?")) return;
     const added = carryForward(currentMonthStr());
     // Fix #12: Visual feedback pulse on button
     const btn=document.getElementById("btnApplyRecurring");

@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Syne:wght@700;800&family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@600;700;800&family=Outfit:wght@300;400;500;600;700&family=Raleway:wght@700;800&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Nunito:wght@300;400;500;600;700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://api.fontshare.com/v2/css?f[]=clash-display@700,800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 
@@ -34,7 +35,6 @@
                 <button class="nav-link active" id="navHome" onclick="goHome()">Home</button>
                 <button class="nav-link" id="navAbout"   onclick="window.location.href='about.html'">About</button>
                 <button class="nav-link" id="navContact" onclick="window.location.href='contact.html'">Contact</button>
-                <button class="nav-link" id="navFont"    onclick="window.location.href='font.html'">Font</button>
             </nav>
             <button class="btn-icon-hdr" id="langToggle"  onclick="toggleLanguage()"  title="Switch Language">한국어</button>
             <button class="btn-icon-hdr" id="themeToggle" onclick="toggleTheme()"     title="Toggle Theme">☀</button>
@@ -111,10 +111,42 @@
 
 <!-- ── DASHBOARD ── -->
 <div id="dashboardPage" style="display:none">
-<div class="page">
 
+<div class="shell">
+    <aside class="rail">
+        <div class="brand"><i></i>BudgetPlanner</div>
+        <nav id="primaryNav" aria-label="Main"></nav>
+        <button class="identity" onclick="goView('profile')"><span id="initials"></span><strong id="accountName"></strong></button>
+    </aside>
+    <main class="workspace">
+        <div class="mobileBrand"><div class="brand"><i></i>BudgetPlanner</div></div>
+        <div class="topline">
+            <label class="period"><span id="periodTitle"></span><i data-icon="down"></i><select aria-label="Month" id="period"></select></label>
+            <div class="bankPick"><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select><i data-icon="down"></i></div>
+            <button id="bell" aria-label="iPhone Inbox" onclick="openInbox()"><i data-icon="bell"></i><span id="badge" hidden></span></button>
+            <button class="primary" id="newEntry" onclick="newEntry()"><i data-icon="plus"></i><span data-label="add"></span></button>
+        </div>
+        <section id="homeView">
+            <div class="balanceCard">
+                <div class="balanceCopy">
+                    <button id="privacy" aria-pressed="false"><span data-label="balance"></span><i id="eye"></i></button>
+                    <strong id="net"></strong>
+                    <div class="flows">
+                        <div><span data-label="income"></span><b id="cashIn"></b></div>
+                        <div><span data-label="out"></span><b id="cashOut"></b></div>
+                    </div>
+                </div>
+                <svg id="sparkline" viewBox="0 0 400 140" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div class="homeGrid">
+                <section class="panel recent"><div class="panelHead"><h2 data-label="recent"></h2><button class="link" onclick="goView('history')" data-label="all"></button></div><div id="recentRows"></div></section>
+                <section class="panel upcoming"><h2 data-label="upcoming"></h2><div id="dueRows"></div></section>
+                <section class="panel shortcuts"><h2 data-label="shortcuts"></h2><div id="quickLinks"></div></section>
+            </div>
+        </section>
+        <section id="analyticsView" hidden>
     <section class="bank-strip">
-        <label><span id="bankLabel">Bank or card</span><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select></label>
+
         <div><span id="travelLabel">Travel · included in expenses</span><strong id="travelTotal"></strong></div>
         <div><span id="refundLabel">Refunds · deducted</span><strong id="refundTotal"></strong></div>
     </section>
@@ -198,10 +230,16 @@
         <div id="comparisonChart"></div>
     </div>
 
-    <!-- TOOLBAR -->
-    <div class="toolbar">
-        <input type="text" id="searchInput" class="search-input" placeholder="Search entries…" oninput="onSearch()">
-        <div class="toolbar-actions">
+
+        </section>
+        <section class="panel" id="historyView" hidden>
+            <h2 data-label="history"></h2>
+            <div class="historyTools"><input type="search" id="searchInput" class="search-input" placeholder="Search entries…"><select id="historyCategory" aria-label="Category"></select><select id="order" aria-label="Sort"></select></div>
+            <div id="historyRows"></div>
+        </section>
+        <section class="panel" id="profileView" hidden>
+            <h2 data-label="profile"></h2><p id="userLine"></p>
+            <div class="toolbar-actions">
             <button class="btn-tool" id="btnExportCSV"  onclick="exportCSV()">Export CSV</button>
             <button class="btn-tool" id="btnExportJSON" onclick="exportJSON()">Export JSON</button>
             <button class="btn-tool" id="btnImport"     onclick="importData()">Import</button>
@@ -209,8 +247,17 @@
             <button class="btn-tool btn-recurring" id="btnApplyRecurring" onclick="applyRecurring()">Apply Recurring</button>
             <button class="btn-tool btn-settings"  id="btnSettings"       onclick="openSettings()">⚙ Settings</button>
         </div>
-    </div>
 
+            <p data-label="storage"></p>
+            <button class="link" onclick="logoutConfirm()" data-label="logout"></button>
+        </section>
+    </main>
+</div>
+<dialog id="bankDialog" aria-labelledby="bankDialogTitle">
+    <button class="dismiss" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
+    <h2 id="bankDialogTitle" data-label="bank"></h2><div id="bankChoices"></div>
+</dialog>
+<dialog id="entryDialog" aria-labelledby="formTitle"><button class="dismiss" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
     <!-- ADD FORM -->
     <div class="form-card">
         <div class="sec-title" id="formTitle">Add Entry</div>
@@ -255,100 +302,8 @@
         <div class="form-err" id="formErr"></div>
     </div>
 
-    <!-- FILTER -->
-    <div class="filter-bar">
-        <label id="lblFilter">Filter by month:</label>
-        <input type="month" id="monthFilter">
-        <button class="btn-filter" id="btnFilter"      onclick="filterByMonth()">Apply</button>
-        <button class="btn-clear"  id="btnClearFilter" onclick="clearFilter()">Clear</button>
-        <span class="filter-status" id="filterStatus"></span>
-    </div>
 
-    <section id="transferPanel" class="form-card" hidden>
-        <h3 class="sec-title" id="transferLabel">Transfers · excluded from totals</h3>
-        <div id="transferRows"></div>
-    </section>
-    <!-- TABLES -->
-    <div class="tables">
-        <div class="tcard">
-            <div class="thead th-income"><span>↑</span><h3 id="thIncome">Income</h3></div>
-            <div class="tscroll">
-                <table>
-                    <thead><tr>
-                        <th class="th-name sortable" onclick="sortTable('incomeTable','name')">Name</th>
-                        <th class="th-amount sortable" onclick="sortTable('incomeTable','amount')">Amount</th>
-                        <th class="th-date sortable" onclick="sortTable('incomeTable','date')">Date</th>
-                        <th class="th-actions">Actions</th>
-                    </tr></thead>
-                    <tbody id="incomeTable"></tbody>
-                </table>
-                <div class="empty" id="incomeEmpty">No income entries yet</div>
-            </div>
-        </div>
-        <div class="tcard">
-            <div class="thead th-expense"><span>↓</span><h3 id="thExpenses">Expenses</h3></div>
-            <div class="tscroll">
-                <table>
-                    <thead><tr>
-                        <th class="th-name sortable" onclick="sortTable('expensesTable','name')">Name</th>
-                        <th class="th-amount sortable" onclick="sortTable('expensesTable','amount')">Amount</th>
-                        <th class="th-date sortable" onclick="sortTable('expensesTable','date')">Date</th>
-                        <th class="th-actions">Actions</th>
-                    </tr></thead>
-                    <tbody id="expensesTable"></tbody>
-                </table>
-                <div class="empty" id="expensesEmpty">No expense entries yet</div>
-            </div>
-        </div>
-        <div class="tcard">
-            <div class="thead th-bills"><span>⚡</span><h3 id="thBills">Bills</h3></div>
-            <div class="tscroll">
-                <table>
-                    <thead><tr>
-                        <th class="th-name sortable" onclick="sortTable('billsTable','name')">Name</th>
-                        <th class="th-amount sortable" onclick="sortTable('billsTable','amount')">Amount</th>
-                        <th class="th-date sortable" onclick="sortTable('billsTable','date')">Date</th>
-                        <th class="th-actions">Actions</th>
-                    </tr></thead>
-                    <tbody id="billsTable"></tbody>
-                </table>
-                <div class="empty" id="billsEmpty">No bills yet</div>
-            </div>
-        </div>
-        <div class="tcard">
-            <div class="thead th-savings"><span>🏦</span><h3 id="thSavings">Savings</h3></div>
-            <div class="tscroll">
-                <table>
-                    <thead><tr>
-                        <th class="th-name sortable" onclick="sortTable('savingsTable','name')">Name</th>
-                        <th class="th-amount sortable" onclick="sortTable('savingsTable','amount')">Amount</th>
-                        <th class="th-date sortable" onclick="sortTable('savingsTable','date')">Date</th>
-                        <th class="th-actions">Actions</th>
-                    </tr></thead>
-                    <tbody id="savingsTable"></tbody>
-                </table>
-                <div class="empty" id="savingsEmpty">No savings entries yet</div>
-            </div>
-        </div>
-        <div class="tcard">
-            <div class="thead th-debt"><span>⚠</span><h3 id="thDebt">Debt</h3></div>
-            <div class="tscroll">
-                <table>
-                    <thead><tr>
-                        <th class="th-name sortable" onclick="sortTable('debtTable','name')">Name</th>
-                        <th class="th-amount sortable" onclick="sortTable('debtTable','amount')">Amount</th>
-                        <th class="th-date sortable" onclick="sortTable('debtTable','date')">Date</th>
-                        <th class="th-actions">Actions</th>
-                    </tr></thead>
-                    <tbody id="debtTable"></tbody>
-                </table>
-                <div class="empty" id="debtEmpty">No debt entries yet</div>
-            </div>
-        </div>
-    </div>
-
-</div><!-- end .page -->
-
+</dialog>
 <!-- EDIT MODAL -->
 <div class="overlay" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
     <div class="mbox">
@@ -366,6 +321,7 @@
             </select>
         </div>
         <div class="field"><label id="lblEDate">Date</label><input type="date" id="eDate" aria-label="Date"></div>
+        <div class="editTools"><button type="button" class="link" id="removeRow" data-label="remove"></button><button type="button" class="link" id="payRow" data-label="payments"></button></div>
         <div class="form-err" id="editErr" role="alert"></div>
         <div class="mrow">
             <button class="btn-save"   id="btnSaveEdit"   onclick="saveEdit()">Save Changes</button>
@@ -530,7 +486,7 @@
     </div>
 </div>
 
-<footer><p class="footer-text">BudgetPlanner · Data saved locally in your browser</p></footer>
+
 </div><!-- end #dashboardPage -->
 
 
@@ -546,8 +502,7 @@
     </form>
     <div id="inboxOptions" hidden>
         <p id="rentRule" hidden></p>
-        <label><input type="checkbox" id="autoExpenses"> Automatically add payments as expenses</label>
-        <p>Uses the bank name and receipt date. Same-day amounts already recorded stay for review.</p>
+        <p>Review each payment before adding it to your budget.</p>
         <button type="button" class="btn-tool" id="disconnectInbox">Disconnect</button>
     </div>
     <p role="status" id="inboxStatus"></p>
@@ -566,5 +521,6 @@
 <script src="profile.js"></script>
 <script src="script.js"></script>
 <script src="inbox.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>

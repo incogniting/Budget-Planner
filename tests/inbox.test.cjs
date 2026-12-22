@@ -81,6 +81,9 @@ test("Shortcut POST to PHP, review, save and acknowledge",async t=>{
     assert.equal((await read()).length,1);
     browser.save=async()=>true;
     await browser.pollInbox();
+    assert.equal(browser.data.length,1);
+    assert.equal((await read()).length,1);
+    await browser.finishCapture(true);
     assert.equal(browser.data.length,2);
     await post(env.BP_WRITE,{...item,eventId:"third",amount:7000});
     await browser.pollInbox();
