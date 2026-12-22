@@ -212,12 +212,6 @@ function setupMonths(){
         if(dialog.open) dialog.close();
         render();
     }
-    function shift(step){
-        const d=new Date((currentFilter||currentMonthStr())+"-01T12:00:00");
-        d.setMonth(d.getMonth()+step);
-        if(d.getFullYear()>=1000 && d.getFullYear()<=9999)
-            select(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
-    }
     function paintYear(next){
         year=Math.max(1000,Math.min(9999,next));
         ui("yearTitle").textContent=year;
@@ -230,8 +224,6 @@ function setupMonths(){
             return button;
         }));
     }
-    ui("monthBack").onclick=()=>shift(-1);
-    ui("monthNext").onclick=()=>shift(1);
     ui("yearBack").onclick=()=>paintYear(year-1);
     ui("yearNext").onclick=()=>paintYear(year+1);
     ui("period").onclick=()=>{

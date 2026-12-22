@@ -799,7 +799,7 @@ const FONTS = [
     { label:"01",       head:"'Space Grotesk', sans-serif",    body:"'Inter', sans-serif" },
     { label:"02",       head:"'Raleway', sans-serif",          body:"'Outfit', sans-serif" },
     { label:"03",       head:"'Geist Mono', monospace",        body:"'Geist', sans-serif" },
-    { label:"04",       head:"'Clash Display', sans-serif",    body:"'Plus Jakarta Sans', sans-serif" },
+    { label:"04",       head:"'Sora', sans-serif",    body:"'Plus Jakarta Sans', sans-serif" },
     { label:"05",       head:"'Quicksand', sans-serif",        body:"'Nunito', sans-serif" },
 ];
 let currentFont = parseInt(localStorage.getItem("bp_font") || "0");

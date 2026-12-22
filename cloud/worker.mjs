@@ -35,7 +35,7 @@ export default {
             if(!["GET","HEAD"].includes(request.method)) return fail(405);
             const page=await env.ASSETS.fetch(request);
             const headers=new Headers(page.headers);
-            headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'");
+            headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'");
             headers.set("X-Content-Type-Options","nosniff");
             headers.set("Referrer-Policy","no-referrer");
             headers.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
