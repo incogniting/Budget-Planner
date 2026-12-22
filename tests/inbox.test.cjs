@@ -47,8 +47,15 @@ test("Shortcut POST to PHP, review, save and acknowledge",async t=>{
     const app = fs.readFileSync("script.js","utf8");
     vm.runInContext(app.slice(app.indexOf("function validateTransaction"),app.indexOf("function exportCSV")),browser);
     vm.runInContext(fs.readFileSync("inbox.js","utf8"),browser);
-    browser.token = env.BP_READ;
-    await vm.runInContext("inboxKey=token; loadCapture()",browser);
+    const connect = async value => {
+        browser.document.getElementById("inboxToken").value=value;
+        await fields.connectInbox.onsubmit({preventDefault(){}});
+    };
+    await connect("short");
+    assert.match(fields.inboxStatus.textContent,/64-character/);
+    await connect(env.BP_WRITE);
+    assert.match(fields.inboxStatus.textContent,/Read token rejected/);
+    await connect("Bearer "+env.BP_READ);
     assert.equal(fields.inboxAmount.value,12500);
     assert.equal(fields.inboxName.value,item.merchant);
     await browser.finishCapture(true);

@@ -7,7 +7,7 @@ fs.mkdirSync('public',{recursive:true});
 for(const name of ['index.html','about.html','contact.html','profile.js','script.js','style.css','inbox.js']){
     const original=name==='contact.html'?execFileSync('git',['show','HEAD:contact.html'],{encoding:'utf8'}):fs.readFileSync('../'+name,'utf8');
     let s=original.replace(/<link [^>]*https:\/\/[^>]*>/g,'');
-    if(name==='index.html') s=s.replace(/"(script\.js|style\.css)"/g,(_,asset)=>{
+    if(name==='index.html') s=s.replace(/"(script\.js|style\.css|inbox\.js)"/g,(_,asset)=>{
         const version=createHash('sha256').update(fs.readFileSync('../'+asset)).digest('hex').slice(0,12);
         return '"'+asset+'?v='+version+'"';
     });
