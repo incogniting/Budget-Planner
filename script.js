@@ -348,6 +348,7 @@ function showApp(user) {
     // Fix #8: Auto-apply recurring entries on login (silent — no toast spam)
     autoApplyRecurring();
     showPage("dashboard"); resetSessionTimer(); checkStorageUsage();
+    if (typeof startInbox === "function") startInbox();
 }
 
 function autoApplyRecurring() {

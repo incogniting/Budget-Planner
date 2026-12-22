@@ -41,10 +41,13 @@ test("encrypted migration, backup, invalid input, ordered saves and wrong passwo
     assert.equal(run('parseBackup(snapshot()).payments.a[0].amount'),5);
     assert.equal(run('parseBackup(snapshot()).settings.savingsGoals[0].name'),"Trip");
     assert.throws(()=>run('parseBackup({...snapshot(),payments:{bad:[{}]}})'));
-    await run('save(); data[0].amount=700; save()');
+    await run('activeProfile.inbox={token:"test-inbox-secret",auto:true}; save(); data[0].amount=700; save()');
+    assert.ok(!store.get("bp_vault_demo").includes("test-inbox-secret"));
+    assert.ok(!run("JSON.stringify(snapshot())").includes("test-inbox-secret"));
     await assert.rejects(run('openProfile("demo","wrong")'));
     await run('openProfile("demo","test")');
     assert.equal(run("data[0].amount"),700);
+    assert.equal(run("activeProfile.inbox.token"),"test-inbox-secret");
 });
 
 test("dashboard boots, registers and opens an encrypted profile",async()=>{

@@ -29,6 +29,7 @@ async function openProfile(user, password) {
     }
     legacy.forEach(k => localStorage.removeItem(k));
     restoreState(state);
+    profile.inbox = state.inbox;
     activeProfile = profile;
 }
 
@@ -60,7 +61,8 @@ function restoreState({transactions, payments, settings}) {
 function save() {
     if (!activeProfile) return;
     const profile = activeProfile;
-    const json = JSON.stringify(snapshot());
+    // Credentials belong only in the encrypted vault, never in exported snapshots.
+    const json = JSON.stringify({...snapshot(), inbox:profile.inbox});
     pendingWrites++;
     writes = writes.then(() => persist(profile, json)).catch(() => {
         alert("Changes could not be saved. Export a JSON backup before leaving.");
