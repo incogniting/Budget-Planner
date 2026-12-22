@@ -1008,7 +1008,6 @@ function setPasswordVisibility(btn, visible) {
     const action = currentLang === "ko" ? (visible ? "숨기기" : "보기") : (visible ? "Hide" : "Show");
     btn.setAttribute("aria-pressed", String(visible));
     btn.setAttribute("aria-label", currentLang === "ko" ? "비밀번호 " + action : action + " password");
-    btn.querySelector("span").textContent = action;
 }
 
 function hidePasswords() {
@@ -1016,7 +1015,7 @@ function hidePasswords() {
 }
 
 document.querySelectorAll(".eye-btn").forEach(btn => {
-    btn.addEventListener("pointerdown", event => {
+    btn.addEventListener("mousedown", event => {
         if (document.activeElement?.id === btn.getAttribute("aria-controls")) event.preventDefault();
     });
     btn.addEventListener("click", () => {
