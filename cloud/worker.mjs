@@ -43,8 +43,15 @@ export default {
     }
 };
 
+const appNames = new Map([
+    ["KB스타뱅킹","KB"], ["현대카드","Hyundai Card"],
+    ["MobileTmoney","T-money"], ["모바일티머니","T-money"]
+]);
 export function clean(input){
-    const {amount,source,eventId}=input;
+    const {amount,eventId}=input;
+    if(typeof input.source!=="string") return null;
+    const name=input.source.trim().normalize("NFC");
+    const source=appNames.get(name) ?? name;
     if(Object.keys(input).some(k=>!["source","amount","eventId"].includes(k))) return null;
     if(!["Shinhan","SOL Global","KB","Hyundai Card","T-money","Wallet","KakaoTalk"].includes(source)) return null;
     if(eventId!==undefined && (typeof eventId!=="string" || !/^[a-z0-9_-]{1,80}$/i.test(eventId))) return null;
