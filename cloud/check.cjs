@@ -62,5 +62,23 @@ async function post(body,key=bindings.BP_WRITE){
     assert.equal((await post(capture)).status,422);
     assert.equal((await post({sealed,amount:100})).status,422);
     assert.equal((await post({sealed})).status,200);
+    const auth=secret();
+    async function vault(body,credential=auth,owner=""){
+        return mf.dispatchFetch("https://example.org/vault",{method:"POST",headers:{
+            "Content-Type":"application/json",Authorization:"Bearer "+credential,"X-Inbox-Read":owner
+        },body:JSON.stringify(body)});
+    }
+    const record={body:randomBytes(80).toString("base64"),salt:require("node:crypto").randomUUID(),iv:randomBytes(12).toString("base64")};
+    const create={action:"create",record};
+    assert.equal((await vault(create)).status,403);
+    assert.equal((await vault(create,auth,bindings.BP_WRITE)).status,403);
+    assert.equal((await vault(create,auth,bindings.BP_READ)).status,200);
+    assert.equal((await vault(create,auth,bindings.BP_READ)).status,409);
+    assert.equal((await vault({action:"read"},secret())).status,401);
+    assert.deepEqual((await (await vault({action:"read"})).json()).record,record);
+    const write={action:"write",base:record.iv,record:{...record,iv:randomBytes(12).toString("base64")}};
+    assert.equal((await vault(write)).status,200);
+    assert.equal((await vault(write)).status,409);
+    assert.deepEqual(await (await vault({action:"read",base:write.record.iv})).json(),{current:true});
     console.log("Cloudflare inbox checks passed");
 })().finally(()=>mf.dispose());

@@ -8,15 +8,15 @@ const base64 = bytes => Array.from(bytes).reduce((out, b, i) =>
     i % 24576 ? out : out + btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))), "");
 const decode = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 
-async function openProfile(user, password) {
+async function openProfile(user, password, remote=null) {
     const storage = "bp_vault_" + user;
-    const record = JSON.parse(localStorage.getItem(storage) || "null");
+    const record = remote || JSON.parse(localStorage.getItem(storage) || "null");
     const salt = record ? record.salt : crypto.randomUUID();
     const material = await crypto.subtle.importKey("raw", encode(password), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({
         name:"PBKDF2", hash:"SHA-256", iterations:600000, salt:encode("budget-v1/" + user + "/" + salt)
     }, material, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
-    const profile = {user, storage, key, salt};
+    const profile = {user, storage, key, salt, cloud:remote ? remote.iv : record?.cloud};
     const legacy = ["budgetData_"+user, "budgetData_"+user+"_debtPayments", "bp_settings_"+user];
     let state;
     if (record) {
@@ -27,17 +27,22 @@ async function openProfile(user, password) {
         state = {transactions:transactions ?? [], payments:payments ?? {}, settings:settings ?? {}};
         await persist(profile, JSON.stringify(state));
     }
-    legacy.forEach(k => localStorage.removeItem(k));
+    if(remote){
+        if(localStorage.getItem(storage) || legacy.some(k=>localStorage.getItem(k))) throw Error("Local records exist");
+        localStorage.setItem(storage,JSON.stringify({...remote,cloud:remote.iv}));
+    } else legacy.forEach(k => localStorage.removeItem(k));
     restoreState(state);
     profile.inbox = state.inbox;
     profile.receiver = state.receiver;
     activeProfile = profile;
 }
 
-async function persist({storage, key, salt}, json) {
+async function persist(profile, json) {
+    const {storage,key,salt}=profile;
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const bytes = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, encode(json));
-    localStorage.setItem(storage, JSON.stringify({salt, iv:base64(iv), body:base64(new Uint8Array(bytes))}));
+    localStorage.setItem(storage, JSON.stringify({salt, iv:base64(iv), body:base64(new Uint8Array(bytes)),cloud:profile.cloud}));
+    if(profile.cloud && typeof scheduleCloud==="function") scheduleCloud(profile);
 }
 
 function snapshot() {

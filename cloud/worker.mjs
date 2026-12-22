@@ -11,6 +11,26 @@ export default {
     async fetch(request,env){
         const url=new URL(request.url);
         if(url.protocol!=="https:" && url.hostname!=="localhost" && url.hostname!=="127.0.0.1") return fail(403);
+        if(url.pathname==="/vault"){
+            if(request.method!=="POST" || url.search) return fail(405);
+            if(request.headers.has("Origin") && request.headers.get("Origin")!==url.origin) return fail(403);
+            if(!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||"")) return fail(415);
+            const len=Number(request.headers.get("Content-Length"));
+            if(!(len>0 && len<=1500000)) return fail(413);
+            const auth=request.headers.get("Authorization")||"";
+            if(!/^Bearer [a-f0-9]{64}$/.test(auth)) return fail(401);
+            const owner=request.headers.get("X-Inbox-Read")||"";
+            const allowed=/^[a-f0-9]{64}$/.test(owner) && /^[a-f0-9]{64}$/.test(env.BP_READ) &&
+                crypto.subtle.timingSafeEqual(enc.encode(owner),enc.encode(env.BP_READ));
+            const verifier=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(auth))));
+            let body;
+            try { body=await request.json(); } catch { return fail(400); }
+            if(!body || !["create","read","write"].includes(body.action)) return fail(400);
+            if(body.action==="create" && !allowed) return fail(403);
+            return env.QUEUE.getByName("personal").fetch("https://internal/vault",{
+                method:"POST",body:JSON.stringify({verifier,body})
+            });
+        }
         if(url.pathname!=="/inbox.php"){
             if(!["GET","HEAD"].includes(request.method)) return fail(405);
             const page=await env.ASSETS.fetch(request);
@@ -50,6 +70,8 @@ export class Inbox {
         this.rent=env.BP_RENT_RULE ? JSON.parse(env.BP_RENT_RULE) : null;
         this.store=ctx.storage;
         this.sql=ctx.storage.sql;
+        this.sql.exec("CREATE TABLE IF NOT EXISTS vault(id INTEGER PRIMARY KEY, verifier TEXT, version TEXT, payload TEXT)");
+        this.failures=[];
         this.sql.exec("CREATE TABLE IF NOT EXISTS secure_mode(flag INTEGER PRIMARY KEY)");
         this.key=crypto.subtle.importKey("raw",bytes(env.BP_KEY),"AES-GCM",false,["encrypt","decrypt"]);
         this.sql.exec("CREATE TABLE IF NOT EXISTS q(id TEXT PRIMARY KEY, expiry INTEGER, payload BLOB)");
@@ -60,8 +82,34 @@ export class Inbox {
         const next=this.sql.exec("SELECT min(expiry) AS time FROM q").one().time;
         if(next) await this.store.setAlarm(next);
     }
+    vault({verifier,body}){
+        const {action,base,record}=body;
+        const row=this.sql.exec("SELECT verifier,version FROM vault WHERE id=1").toArray()[0];
+        if(action==="create"){
+            if(row) return fail(409);
+        } else {
+            const now=Date.now();
+            this.failures=this.failures.filter(t=>now-t<60000);
+            if(this.failures.length>=15) return fail(429);
+            if(!row || !crypto.subtle.timingSafeEqual(enc.encode(verifier),enc.encode(row.verifier))){
+                this.failures.push(now);
+                return fail(401);
+            }
+            if(action==="read") return base===row.version ? json({current:true}) :
+                json({record:JSON.parse(this.sql.exec("SELECT payload FROM vault WHERE id=1").one().payload)});
+            if(base!==row.version) return fail(409);
+        }
+        if(!record || typeof record.body!=="string" || typeof record.salt!=="string" ||
+            typeof record.iv!=="string" || !/^[a-f0-9-]{36}$/.test(record.salt) ||
+            !/^[A-Za-z0-9+/]{16}$/.test(record.iv) || record.iv===row?.version ||
+            record.body.length<24 || !/^[A-Za-z0-9+/]+=*$/.test(record.body)) return fail(422);
+        const {salt,iv,body:ciphertext}=record;
+        this.sql.exec("INSERT OR REPLACE INTO vault VALUES(1,?,?,?)",verifier,iv,JSON.stringify({salt,iv,body:ciphertext}));
+        return json({current:true});
+    }
     async fetch(request){
         const input=await request.json();
+        if(new URL(request.url).pathname==="/vault") return this.vault(input);
         const now=Date.now();
         if(new URL(request.url).pathname==="/review"){
             if(input.action==="requireEncrypted"){

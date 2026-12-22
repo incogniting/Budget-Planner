@@ -251,14 +251,30 @@ function getUsers()   { try { return JSON.parse(localStorage.getItem("bp_users")
 function saveUsers(u) { localStorage.setItem("bp_users", JSON.stringify(u)); }
 localStorage.removeItem("bp_session");
 let unlocking = false;
-async function unlock(user, pass, err) {
+async function unlock(user, pass, err, recover=false) {
     if (unlocking || activeProfile) return;
     unlocking = true;
     try {
-        await openProfile(user, pass);
+        const credential=typeof cloudCredential==="function" ? await cloudCredential(user,pass) : null;
+        const remote=recover ? (await vaultRequest(credential,{action:"read"})).record : null;
+        if(recover && !remote) throw Error();
+        const verifier=recover ? await hashPassword(pass) : null;
+        await openProfile(user, pass,remote);
+        if(recover) {
+            saveUsers({...getUsers(),[user]:verifier});
+            loginAttempts=0;
+            localStorage.removeItem("bp_login_attempts");
+        }
+        if(credential) startCloud(activeProfile,credential);
         for (const id of ["loginPass","regPass","regPass2"]) document.getElementById(id).value="";
         showApp(user);
-    } catch {
+    } catch (error) {
+        if(recover){
+            loginAttempts++;checkLock(err);
+            showAuthErr(err,error.status===429?"Wait one minute before trying again.":error.status===401?
+                "Check login details or enable cloud sync in Safari under Profile.":"Could not restore the profile. Check connection and storage.");
+            return;
+        }
         showAuthErr(err,"Unable to open encrypted storage. Check available space and use HTTPS or localhost.");
     } finally { unlocking = false; }
 }
@@ -284,7 +300,10 @@ async function login() {
     if (!user)        { showAuthErr(err,t("errNoUser")); return; }
     if (!pass)        { showAuthErr(err,t("errNoPass")); return; }
     const users=getUsers();
-    if (!Object.hasOwn(users,user)) { loginAttempts++; checkLock(err); showAuthErr(err,t("errUserNotFound")); return; }
+    if (!Object.hasOwn(users,user)) {
+        if(typeof cloudCredential==="function" && user!=="__proto__") return unlock(user,pass,err,true);
+        loginAttempts++; checkLock(err); showAuthErr(err,t("errUserNotFound")); return;
+    }
     const stored = users[user];
     const legacy = typeof stored === "string" && /^[a-f0-9]{64}$/.test(stored);
     const match = legacy ? stored === await legacyDigest(pass)

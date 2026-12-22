@@ -239,6 +239,12 @@
         </section>
         <section class="panel" id="profileView" hidden>
             <h2 data-label="profile"></h2><p id="userLine"></p>
+            <div id="syncPanel" hidden style="padding:16px 0;overflow-wrap:anywhere">
+                <strong>Encrypted cloud sync</strong>
+                <p id="syncStatus" role="status">Enable once from the original Safari profile. Then sign in on your Home Screen with the same login.</p>
+                <button class="btn-tool" id="syncButton">Enable cloud sync</button>
+                <button class="btn-tool" id="resolveCloud" hidden>Load cloud copy</button>
+            </div>
             <div class="toolbar-actions">
             <button class="btn-tool" id="btnExportCSV"  onclick="exportCSV()">Export CSV</button>
             <button class="btn-tool" id="btnExportJSON" onclick="exportJSON()">Export JSON</button>
@@ -497,14 +503,14 @@
     <form id="connectInbox">
         <label>Dashboard read token<input type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" id="inboxToken"></label>
         <p>Paste the 64 characters from <code>node setup.cjs read</code>. Keep the write token in Shortcuts.</p>
-        <label><input type="checkbox" id="rememberInbox" checked> Remember on this device in my encrypted profile</label>
+        <label><input type="checkbox" id="rememberInbox" checked> Remember in my encrypted profile (includes synced devices)</label>
         <button class="btn-tool">Connect inbox</button>
     </form>
     <div id="inboxOptions" hidden>
         <details id="encryptionSetup" hidden>
             <summary>End-to-end encryption</summary>
             <p id="secureState"></p>
-            <p>Use this profile to review alerts. Clearing its storage loses the private key. Budget exports exclude it.</p>
+            <p>Use this profile to review alerts. Keep this profile to retain the private key. If cloud sync is enabled, verify the key on another device before clearing storage. Budget exports exclude it.</p>
             <button type="button" class="btn-tool" id="prepareKey">Prepare iPhone script</button>
             <button type="button" class="btn-tool" hidden id="copySender">Copy iPhone script</button>
             <p id="setupInfo"></p>
