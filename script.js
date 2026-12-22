@@ -37,7 +37,7 @@ const LANG = {
         errNameEmpty:"Name cannot be empty.",errValidAmount2:"Enter a valid amount greater than 0.",
         toastAdded:"Entry added ✓",toastSaved:"Changes saved ✓",toastDeleted:"Entry deleted",
         toastExported:"Data exported ✓",toastImported:"Data imported ✓",
-        toastGoalSaved:"Goal saved ✓",toastCurrencySaved:"Currency updated ✓",toastLangSaved:"Language updated ✓",
+        toastGoalSaved:"Goal saved ✓",toastSettingsSaved:"Settings saved ✓",toastLangSaved:"Language updated ✓",
         searchPlaceholder:"Search entries…",
         exportCSV:"Export CSV",exportJSON:"Export JSON",importData:"Import",settings:"Settings",
         settingsTitle:"Settings",language:"Language",currency:"Currency",
@@ -90,7 +90,7 @@ const LANG = {
         toastAdded:"항목이 추가되었습니다 ✓",toastSaved:"변경사항이 저장되었습니다 ✓",
         toastDeleted:"항목이 삭제되었습니다",toastExported:"데이터 내보내기 완료 ✓",
         toastImported:"데이터 가져오기 완료 ✓",toastGoalSaved:"목표가 저장되었습니다 ✓",
-        toastCurrencySaved:"통화가 업데이트되었습니다 ✓",toastLangSaved:"언어가 업데이트되었습니다 ✓",
+        toastSettingsSaved:"설정이 저장되었습니다 ✓",toastLangSaved:"언어가 업데이트되었습니다 ✓",
         searchPlaceholder:"항목 검색…",
         exportCSV:"CSV 내보내기",exportJSON:"JSON 내보내기",importData:"가져오기",settings:"설정",
         settingsTitle:"설정",language:"언어",currency:"통화",
@@ -814,10 +814,11 @@ function applyFont(idx) {
     localStorage.setItem("bp_font", idx);
 }
 
+let selectedFont;
 function selectFont(card, idx) {
     document.querySelectorAll(".font-card").forEach(c => c.classList.remove("active"));
     card.classList.add("active");
-    currentFont = idx;
+    selectedFont = idx;
 }
 
 function syncFontPicker() {
@@ -830,6 +831,7 @@ function syncFontPicker() {
 applyFont(currentFont);
 
 function openSettings() {
+    selectedFont = currentFont;
     ["Income","Expenses","Bills","Savings","Debt"].forEach(c=>{
         const el=document.getElementById("goal_input_"+c.toLowerCase()); if(el) el.value=budgetGoals[c]||"";
     });
@@ -844,17 +846,41 @@ function openSettings() {
 }
 function closeSettings() { document.getElementById("settingsModal").classList.remove("open"); }
 
-function saveSettingsModal() {
-    const newCur=document.getElementById("settingsCurrency").value;
-    if (newCur!==currentCurrency) { currentCurrency=newCur; localStorage.setItem("bp_currency",newCur); showToast(t("toastCurrencySaved")); }
-    const newLang=document.getElementById("settingsLang").value;
-    if (newLang!==currentLang) { currentLang=newLang; localStorage.setItem("bp_lang",newLang); applyLanguage(); showToast(t("toastLangSaved")); }
-    applyTheme(document.getElementById("settingsThemeDark").checked?"dark":"light");
-    applyFont(currentFont);
-    ["Income","Expenses","Bills","Savings","Debt"].forEach(c=>{
-        const el=document.getElementById("goal_input_"+c.toLowerCase()); budgetGoals[c]=el?(parseFloat(el.value)||0):0;
-    });
-    saveSettings(); render(); updateCurrencySymbols(); closeSettings(); showToast(t("toastGoalSaved"));
+async function saveSettingsModal() {
+    const currency=document.getElementById("settingsCurrency").value;
+    const lang=document.getElementById("settingsLang").value;
+    const theme=document.getElementById("settingsThemeDark").checked?"dark":"light";
+    const goals={...budgetGoals};
+    let goalsChanged=false;
+    for(const category of ["Income","Expenses","Bills","Savings","Debt"]){
+        const input=document.getElementById("goal_input_"+category.toLowerCase());
+        if(!input) continue;
+        const amount=Number(input.value)||0;
+        if(amount!==(budgetGoals[category]??0)){
+            goals[category]=amount;
+            goalsChanged=true;
+        }
+    }
+    if(!goalsChanged && currency===currentCurrency && lang===currentLang &&
+        theme===currentTheme && selectedFont===currentFont){
+        closeSettings();
+        return;
+    }
+    budgetGoals=goals;
+    if(currency!==currentCurrency){
+        currentCurrency=currency;
+        localStorage.setItem("bp_currency",currency);
+    }
+    if(lang!==currentLang){
+        currentLang=lang;
+        localStorage.setItem("bp_lang",lang);
+        applyLanguage();
+    }
+    if(theme!==currentTheme) applyTheme(theme);
+    if(selectedFont!==currentFont) applyFont(selectedFont);
+    const saved=saveSettings();
+    render(); updateCurrencySymbols(); closeSettings();
+    if(await saved!==false) showToast(t("toastSettingsSaved"));
 }
 
 // ════════════════════════════════════════════
