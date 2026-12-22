@@ -1015,13 +1015,21 @@ function hidePasswords() {
 }
 
 document.querySelectorAll(".eye-btn").forEach(btn => {
+    const input = document.getElementById(btn.getAttribute("aria-controls"));
+    const toggle = () => setPasswordVisibility(btn, input.type === "password");
+    // Handle the tap before the keyboard can close and move the button.
+    // Cancelling touchend also suppresses the synthesized mouse click.
+    btn.addEventListener("touchend", event => {
+        if (!event.cancelable || event.touches.length || event.changedTouches.length !== 1) return;
+        const {clientX, clientY} = event.changedTouches[0];
+        if (!btn.contains(document.elementFromPoint(clientX, clientY))) return;
+        event.preventDefault();
+        toggle();
+    }, {passive:false});
     btn.addEventListener("mousedown", event => {
-        if (document.activeElement?.id === btn.getAttribute("aria-controls")) event.preventDefault();
+        if (document.activeElement === input) event.preventDefault();
     });
-    btn.addEventListener("click", () => {
-        const input = document.getElementById(btn.getAttribute("aria-controls"));
-        setPasswordVisibility(btn, input.type === "password");
-    });
+    btn.addEventListener("click", toggle);
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) hidePasswords(); });
 
