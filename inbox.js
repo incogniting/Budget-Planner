@@ -109,7 +109,7 @@ async function loadCapture() {
         if (!getSession() || currentCurrency !== "₩") return;
         const {id} = item;
         if (data.some(row => row.id === id)) {
-            await inboxRequest("ack",id);
+            if(typeof cloudSaved!=="function" || await cloudSaved()) await inboxRequest("ack",id);
         } else pending.push(item);
     }
     if(typeof setupEncryption==="function" && typeof required==="boolean") setupEncryption(required,verified,locked);
@@ -180,6 +180,10 @@ async function finishCapture(add) {
             return;
         }
         render();
+    }
+    if(add && typeof cloudSaved==="function" && !await cloudSaved()){
+        statusLine.textContent="Saved locally. Sync in Profile before clearing this alert.";
+        return;
     }
     await inboxRequest("ack",id);
     await loadCapture();
