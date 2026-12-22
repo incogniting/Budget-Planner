@@ -1,0 +1,29 @@
+const {Miniflare,convertV4MiniflareOptions}=require("miniflare");
+const {randomBytes}=require("node:crypto");
+const assert=require("node:assert/strict");
+const secret=()=>randomBytes(32).toString("hex");
+const bindings={BP_READ:secret(),BP_WRITE:secret(),BP_KEY:secret()};
+const opts={modules:true,scriptPath:"worker.mjs",compatibilityDate:"2026-01-01",
+    bindings,durableObjects:{QUEUE:{className:"Inbox",useSQLite:true}}};
+const mf=new Miniflare(convertV4MiniflareOptions ? convertV4MiniflareOptions(opts) : opts);
+async function post(body,key=bindings.BP_WRITE){
+    const res=await mf.dispatchFetch("https://example.org/inbox.php",{method:"POST",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify(body)});
+    return {status:res.status,body:await res.json()};
+}
+(async()=>{
+    const capture={source:"Shinhan",amount:"12,500원",eventId:"test"};
+    const read=body=>post(body,bindings.BP_READ);
+    assert.equal((await post(capture,secret())).status,401);
+    assert.equal((await post({action:"list"})).status,422);
+    assert.equal((await post({...capture,message:"test"})).status,422);
+    assert.equal((await post({...capture,amount:"500원 800원"})).status,422);
+    assert.equal((await post(capture)).body.queued,true);
+    assert.equal((await post(capture)).body.duplicate,true);
+    const {items}= (await read({action:"list"})).body;
+    assert.equal(items.length,1);
+    assert.equal(items[0].amount,12500);
+    assert.ok((await read({action:"ack",id:items[0].id})).body.ok);
+    assert.equal((await read({action:"list"})).body.items.length,0);
+    console.log("Cloudflare inbox checks passed");
+})().finally(()=>mf.dispose());
