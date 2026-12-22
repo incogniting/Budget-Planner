@@ -501,6 +501,15 @@
         <button class="btn-tool">Connect inbox</button>
     </form>
     <div id="inboxOptions" hidden>
+        <details id="encryptionSetup" hidden>
+            <summary>End-to-end encryption</summary>
+            <p id="secureState"></p>
+            <p>Use this profile to review alerts. Clearing its storage loses the private key. Budget exports exclude it.</p>
+            <button type="button" class="btn-tool" id="prepareKey">Prepare iPhone script</button>
+            <button type="button" class="btn-tool" hidden id="copySender">Copy iPhone script</button>
+            <p id="setupInfo"></p>
+            <button type="button" class="btn-tool" hidden id="requireEncryption">Block unencrypted alerts</button>
+        </details>
         <p id="rentRule" hidden></p>
         <p>Review each payment before adding it to your budget.</p>
         <button type="button" class="btn-tool" id="disconnectInbox">Disconnect</button>
@@ -520,6 +529,8 @@
 </dialog>
 <script src="profile.js"></script>
 <script src="script.js"></script>
+<script src="nacl-fast.min.js"></script>
+<script src="secure.js"></script>
 <script src="inbox.js"></script>
 <script src="dashboard.js"></script>
 </body>
