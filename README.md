@@ -1,5 +1,7 @@
 # Budget Planner
 
+[Set up the iPhone transaction inbox](docs/iphone.md) to submit structured KRW payments from Shortcuts and review them in the dashboard. This optional feature requires a configured HTTPS PHP host.
+
 A browser-based dashboard for answering two monthly budgeting questions. Where did my money go, and how much can I still spend?
 
 Built with HTML, CSS, and vanilla JavaScript. The interface supports English and Korean, with light and dark themes.

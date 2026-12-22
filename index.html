@@ -199,6 +199,7 @@
             <button class="btn-tool" id="btnExportCSV"  onclick="exportCSV()">Export CSV</button>
             <button class="btn-tool" id="btnExportJSON" onclick="exportJSON()">Export JSON</button>
             <button class="btn-tool" id="btnImport"     onclick="importData()">Import</button>
+            <button class="btn-tool" onclick="openInbox()">iPhone Inbox</button>
             <button class="btn-tool btn-recurring" id="btnApplyRecurring" onclick="applyRecurring()">Apply Recurring</button>
             <button class="btn-tool btn-settings"  id="btnSettings"       onclick="openSettings()">⚙ Settings</button>
         </div>
@@ -517,7 +518,29 @@
 </div><!-- end #dashboardPage -->
 
 
+<dialog id="phoneInbox">
+    <form method="dialog"><button class="btn-tool" style="float:right">Close</button></form>
+    <h2>iPhone Inbox</h2>
+    <p>Review won transactions before adding them to this profile.</p>
+    <form id="connectInbox">
+        <label>Dashboard read token<input type="password" required autocomplete="off" id="inboxToken"></label>
+        <button class="btn-tool">Load inbox</button>
+    </form>
+    <p role="status" id="inboxStatus"></p>
+    <form id="reviewInbox" hidden>
+        <label>Merchant or description<input id="inboxName" maxlength="150" required></label>
+        <label>Amount (₩)<input type="number" min="1" step="1" id="inboxAmount" required></label>
+        <label>Date<input type="date" id="inboxDate" required></label>
+        <label>Category<select id="inboxCategory">
+            <option>Expenses</option><option>Bills</option><option>Income</option>
+            <option>Savings</option><option>Debt</option>
+        </select></label>
+        <button class="btn-tool">Add to budget</button>
+        <button class="btn-tool" type="button" id="skipCapture">Discard</button>
+    </form>
+</dialog>
 <script src="profile.js"></script>
 <script src="script.js"></script>
+<script src="inbox.js"></script>
 </body>
 </html>

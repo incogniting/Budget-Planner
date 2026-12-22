@@ -64,6 +64,7 @@ function save() {
     pendingWrites++;
     writes = writes.then(() => persist(profile, json)).catch(() => {
         alert("Changes could not be saved. Export a JSON backup before leaving.");
+        return false;
     }).finally(() => pendingWrites--);
     return writes;
 }
