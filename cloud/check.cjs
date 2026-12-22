@@ -3,7 +3,7 @@ const {randomBytes}=require("node:crypto");
 const assert=require("node:assert/strict");
 const secret=()=>randomBytes(32).toString("hex");
 const bindings={BP_READ:secret(),BP_WRITE:secret(),BP_KEY:secret()};
-const opts={modules:true,scriptPath:"worker.mjs",compatibilityDate:"2026-01-01",
+const opts={modules:[{type:"ESModule",path:"worker.mjs"},{type:"ESModule",path:"alerts.mjs"}],compatibilityDate:"2026-01-01",
     bindings,durableObjects:{QUEUE:{className:"Inbox",useSQLite:true}}};
 const mf=new Miniflare(convertV4MiniflareOptions ? convertV4MiniflareOptions(opts) : opts);
 async function post(body,key=bindings.BP_WRITE){
@@ -50,5 +50,17 @@ async function post(body,key=bindings.BP_WRITE){
         await read({action:"ack",id:row.id});
     }
     assert.equal((await post({...capture,type:"입금 123원"})).status,422);
+    const sealed="BP1"+randomBytes(328).toString("base64");
+    assert.ok((await post({sealed})).body.queued);
+    assert.ok((await post({sealed})).body.duplicate);
+    assert.equal((await read({action:"list"})).status,409);
+    const result=await read({action:"list",version:2});
+    assert.equal(result.body.items[0].sealed,sealed);
+    assert.equal(result.body.items[0].amount,undefined);
+    assert.equal((await post({action:"requireEncrypted"})).status,422);
+    assert.ok((await read({action:"requireEncrypted"})).body.required);
+    assert.equal((await post(capture)).status,422);
+    assert.equal((await post({sealed,amount:100})).status,422);
+    assert.equal((await post({sealed})).status,200);
     console.log("Cloudflare inbox checks passed");
 })().finally(()=>mf.dispose());

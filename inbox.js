@@ -53,7 +53,7 @@ async function inboxRequest(action, id) {
     const response = await fetch("inbox.php", {
         method:"POST", redirect:"error", cache:"no-store",
         headers:{"Content-Type":"application/json", Authorization:"Bearer " + inboxKey},
-        body:JSON.stringify({action,id})
+        body:JSON.stringify({action,id,version:2})
     });
     if (!response.ok) throw Object.assign(new Error(), {status:response.status});
     return response.json();
@@ -88,7 +88,7 @@ async function runInbox(work) {
 async function loadCapture() {
     reviewForm.hidden = true;
     statusLine.textContent = "Checking inbox…";
-    const {items,rentRule} = await inboxRequest("list");
+    const {items,rentRule,required} = await inboxRequest("list");
     if (!Array.isArray(items)) throw new Error();
     if (!getSession() || currentCurrency !== "₩") return;
     inboxField("connectInbox").hidden = true;
@@ -98,17 +98,25 @@ async function loadCapture() {
     rentLabel.hidden = !rentRule;
     rentLabel.textContent = rentRule ? `Rent · ${rentRule.bank} · ₩${rentRule.amount.toLocaleString("en-US")} · Due on day ${rentRule.day} (±${rentRule.window} days). Confirm transfers before recording.` : "";
     const pending = [];
-    for (const item of items) {
+    let locked=0,verified=false;
+    for (let item of items) {
+        if(item.sealed){
+            try {
+                item=unsealAlert(item,activeProfile.receiver,rentRule);
+                verified=true;
+            } catch { locked++; continue; }
+        }
         if (!getSession() || currentCurrency !== "₩") return;
         const {id} = item;
         if (data.some(row => row.id === id)) {
             await inboxRequest("ack",id);
         } else pending.push(item);
     }
-    inboxButton.textContent = pending.length ? "iPhone Inbox · Review " + pending.length : "iPhone Inbox · Synced";
+    if(typeof setupEncryption==="function" && typeof required==="boolean") setupEncryption(required,verified,locked);
+    inboxButton.textContent = pending.length ? "iPhone Inbox · Review " + pending.length : locked ? "iPhone Inbox · Retry" : "iPhone Inbox · Synced";
     capture = pending[0];
     if (!capture) {
-        statusLine.textContent = "Inbox empty. Reopen to refresh.";
+        statusLine.textContent = locked ? "Encrypted alerts unavailable. Open the original receiving profile." : "Inbox empty. Reopen to refresh.";
         return;
     }
     const {source,merchant,amount,date,category,id} = capture;
@@ -137,6 +145,7 @@ async function loadCapture() {
         }
     }
     if (overlap) statusLine.textContent += " Another alert from " + overlap.source + " has the same date and amount. Check before adding both.";
+    if(typeof required==="boolean") statusLine.textContent=(capture.encrypted?"End-to-end encrypted · ":"Legacy alert · ")+statusLine.textContent;
     reviewForm.hidden = false;
 }
 
