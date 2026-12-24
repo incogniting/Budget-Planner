@@ -424,20 +424,204 @@ function csvName(value) {
     return '"' + prefix + name.replace(/"/g, '""') + '"';
 }
 
-function validateTransaction({id, name, amount, category, date, recurring = false, billingDay,source=""}) {
-    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || id in Object.prototype ||
-        typeof name !== "string" || !name.trim() || name.length > 500 ||
-        !Number.isFinite(amount) || amount <= 0 ||
-        !["Income","Expenses","Bills","Savings","Debt","Travel","Refund","Transfer"].includes(category) ||
-        !(bankNames().includes(source) || source==="SOL Global") ||
-        typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        new Date(date).toISOString().slice(0,10) !== date || typeof recurring !== "boolean") {
-        throw new Error("Invalid transaction");
+
+function validateTransaction({
+    id,
+    name,
+    amount,
+    category,
+    date,
+    recurring = false,
+    billingDay,
+    source = "",
+    metadata
+}) {
+    if (
+        typeof id !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(id) ||
+        id in Object.prototype ||
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.length > 500 ||
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        ![
+            "Income", "Expenses", "Bills",
+            "Savings", "Debt", "Travel",
+            "Refund", "Transfer"
+        ].includes(category) ||
+        !(bankNames().includes(source) ||
+            source === "SOL Global") ||
+        typeof date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        new Date(date).toISOString().slice(0,10) !== date ||
+        typeof recurring !== "boolean"
+    ) {
+        throw Error("Invalid transaction");
     }
-    if (billingDay !== undefined && (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31)) throw new Error();
-    return {id, name, amount, category, date, recurring, billingDay,source};
+
+    if (
+        billingDay !== undefined &&
+        (
+            !Number.isInteger(billingDay) ||
+            billingDay < 1 ||
+            billingDay > 31
+        )
+    ) {
+        throw Error("Invalid billing day");
+    }
+
+    const row = {
+        id,
+        name,
+        amount,
+        category,
+        date,
+        recurring,
+        billingDay,
+        source
+    };
+
+    if (metadata !== undefined) {
+        row.metadata = validateTransactionMetadata(metadata);
+    }
+
+    return row;
 }
-function bankNames(){return ["","Shinhan","KB","Hyundai Card","T-money","Wallet","KakaoTalk","Cash","Other"];}
+
+function validateTransactionMetadata(input) {
+    if (
+        !input ||
+        typeof input !== "object" ||
+        Array.isArray(input) ||
+        input.schemaVersion !== 2 ||
+        input.currency !== "KRW" ||
+        typeof input.eventId !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(input.eventId)
+    ) {
+        throw Error("Invalid transaction metadata");
+    }
+
+    const optionalText = (value, limit = 200) => {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        if (
+            typeof value !== "string" ||
+            value.length > limit
+        ) {
+            throw Error("Invalid metadata text");
+        }
+
+        return value.trim() || null;
+    };
+
+    const optionalTime = value => {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        if (
+            typeof value !== "string" ||
+            !Number.isFinite(Date.parse(value))
+        ) {
+            throw Error("Invalid metadata timestamp");
+        }
+
+        return new Date(value).toISOString();
+    };
+
+    const enumValue = (value, allowed) => {
+        if (!allowed.includes(value)) {
+            throw Error("Invalid metadata value");
+        }
+
+        return value;
+    };
+
+    if (
+        !Number.isSafeInteger(input.amount) ||
+        input.amount <= 0 ||
+        input.amount > 999999999999
+    ) {
+        throw Error("Invalid captured amount");
+    }
+
+    return {
+        schemaVersion: 2,
+        eventId: input.eventId,
+        source: optionalText(input.source, 80),
+        accountId: optionalText(input.accountId, 80),
+        amount: input.amount,
+        currency: "KRW",
+
+        direction: enumValue(input.direction, [
+            "incoming",
+            "outgoing",
+            "unknown"
+        ]),
+
+        kind: enumValue(input.kind, [
+            "deposit",
+            "withdrawal",
+            "payment",
+            "refund",
+            "transfer",
+            "topup",
+            "travel",
+            "unknown"
+        ]),
+
+        merchant: optionalText(input.merchant),
+        counterparty: optionalText(input.counterparty),
+        fromAccount: optionalText(input.fromAccount, 80),
+        toAccount: optionalText(input.toAccount, 80),
+
+        occurredAt: optionalTime(input.occurredAt),
+        receivedAt: optionalTime(input.receivedAt),
+
+        timePrecision: optionalText(
+            input.timePrecision, 20
+        ),
+
+        reference: optionalText(input.reference, 100),
+        referenceNamespace: optionalText(
+            input.referenceNamespace, 80
+        ),
+
+        status: enumValue(input.status, [
+            "parsed",
+            "review"
+        ]),
+
+        reviewReasons: Array.isArray(input.reviewReasons)
+            ? [...new Set(
+                input.reviewReasons
+                    .filter(reason =>
+                        typeof reason === "string" &&
+                        reason.length <= 100
+                    )
+                    .slice(0, 20)
+            )]
+            : []
+    };
+}
+
+function bankNames() {
+    return [
+        "",
+        "Shinhan",
+        "Shinhan Card",
+        "KB",
+        "Hyundai Card",
+        "T-money",
+        "Wallet",
+        "KakaoTalk",
+        "Cash",
+        "Other"
+    ];
+}
 function bankOf(item){
     const source=item.source ?? (/^[a-f0-9]{64}$/.test(item.id) && (bankNames().includes(item.name) || item.name==="SOL Global") ? item.name : "");
     return source==="SOL Global"?"Shinhan":source;

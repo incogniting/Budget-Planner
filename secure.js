@@ -1,5 +1,69 @@
 // The cloud build embeds the pinned TweetNaCl distribution for offline Scriptable use.
 const senderLibrary = /*LIBRARY*/null;
+
+function sealAlertV2(text, recipient) {
+    const input = JSON.parse(text);
+
+    if (
+        !input ||
+        typeof input.source !== "string" ||
+        typeof input.text !== "string" ||
+        typeof input.eventId !== "string" ||
+        !input.eventId
+    ) {
+        throw Error("Invalid notification input");
+    }
+
+    const event = parseNotification({
+        source: input.source,
+        text: input.text,
+        eventId: input.eventId,
+        receivedAt: input.receivedAt ||
+            new Date().toISOString()
+    });
+
+    const message = new TextEncoder().encode(
+        JSON.stringify({
+            event,
+            time: Date.now()
+        })
+    );
+
+    if (message.length > 1024) {
+        throw Error("Transaction payload too large");
+    }
+
+    const padded = new Uint8Array(1024);
+    padded.set(message);
+
+    const key = Uint8Array.from(
+        atob(recipient),
+        c => c.charCodeAt(0)
+    );
+
+    if (key.length !== 32) {
+        throw Error("Invalid receiver public key");
+    }
+
+    const pair = nacl.box.keyPair();
+    const nonce = nacl.randomBytes(24);
+
+    const cipher = nacl.box(
+        padded,
+        nonce,
+        key,
+        pair.secretKey
+    );
+
+    return "BP2" + btoa(
+        String.fromCharCode(
+            ...pair.publicKey,
+            ...nonce,
+            ...cipher
+        )
+    );
+}
+
 function sealAlert(text,recipient) {
     const parts=text.trim().split(/\r?\n/).map(s=>s.trim());
     if(parts.length<2 || parts.length>3) throw Error("Expected bank, amount and optional type on separate lines");
@@ -28,7 +92,179 @@ if(typeof result!=="string" || result.length!==443 || !result.startsWith("BP1"))
 Script.setShortcutOutput(result);
 Script.complete();`;
 }
+
+function makeSenderV2(publicKey) {
+    const source =
+        senderLibrary + "\n" +
+        parserRules + "\n" +
+        sealAlertV2.toString();
+
+    return `// Budget Planner BP2 - encrypted sender
+const text = args.shortcutParameter;
+
+if (typeof text !== "string") {
+    throw Error("Pass JSON text from Shortcuts");
+}
+
+const page = new WebView();
+await page.loadHTML("<html><body></body></html>");
+
+const code = ${JSON.stringify(source)}
+    + "\\nsealAlertV2("
+    + JSON.stringify(text)
+    + ","
+    + JSON.stringify(${JSON.stringify(publicKey)})
+    + ")";
+
+const result = await page.evaluateJavaScript(code);
+
+if (
+    typeof result !== "string" ||
+    result.length !== 1467 ||
+    !result.startsWith("BP2")
+) {
+    throw Error("BP2 encryption failed");
+}
+
+Script.setShortcutOutput(result);
+Script.complete();`;
+}
+
+function unsealAlertV2(row, secret, rule) {
+    if (
+        typeof row.sealed !== "string" ||
+        !/^BP2[A-Za-z0-9+/]{1462}==$/.test(row.sealed)
+    ) {
+        throw Error("Invalid BP2 packet");
+    }
+
+    const packet = decode(row.sealed.slice(3));
+
+    if (packet.length !== 1096) {
+        throw Error("Invalid packet length");
+    }
+
+    const key = decode(secret);
+
+    if (key.length !== 32) {
+        throw Error("Invalid receiver key");
+    }
+
+    const plain = nacl.box.open(
+        packet.slice(56),
+        packet.slice(32, 56),
+        packet.slice(0, 32),
+        key
+    );
+
+    if (!plain) {
+        throw Error("Decryption failed");
+    }
+
+    const { event, time } = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true })
+            .decode(plain)
+            .replace(/\0+$/, "")
+    );
+
+    if (
+        !Number.isSafeInteger(time) ||
+        Math.abs(Date.now() - time) > 25 * 3600000
+    ) {
+        throw Error("Expired or invalid alert");
+    }
+
+    if (
+        !event ||
+        event.schemaVersion !== 2 ||
+        typeof event.eventId !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(event.eventId) ||
+        typeof event.source !== "string" ||
+        !["parsed", "review"].includes(event.status) ||
+        event.currency !== "KRW"
+    ) {
+        throw Error("Invalid transaction metadata");
+    }
+
+    const validAmount =
+        Number.isSafeInteger(event.amount) &&
+        event.amount > 0 &&
+        event.amount <= 999999999999;
+
+    const validDirection = [
+        "incoming",
+        "outgoing"
+    ].includes(event.direction);
+
+    const occurredAt = Date.parse(event.occurredAt);
+    const receivedAt = Date.parse(event.receivedAt);
+
+    if (!Number.isFinite(receivedAt)) {
+        throw Error("Invalid receipt timestamp");
+    }
+
+    const timestamp = Number.isFinite(occurredAt)
+        ? occurredAt
+        : receivedAt;
+
+    const date = new Date(
+        timestamp + 9 * 3600000
+    ).toISOString().slice(0, 10);
+
+    let category = "Expenses";
+
+    if (event.kind === "refund") {
+        category = "Refund";
+    } else if (
+        ["transfer", "topup"].includes(event.kind)
+    ) {
+        category = "Transfer";
+    } else if (event.direction === "incoming") {
+        category = "Income";
+    } else if (
+        event.kind === "travel" ||
+        event.source === "T-money"
+    ) {
+        category = "Travel";
+    }
+
+    const reviewReasons = Array.isArray(event.reviewReasons)
+        ? event.reviewReasons.filter(
+            reason => typeof reason === "string"
+        )
+        : [];
+
+    if (!validAmount) {
+        reviewReasons.push("invalid_amount");
+    }
+
+    if (!validDirection) {
+        reviewReasons.push("unknown_direction");
+    }
+
+    const item = {
+        ...event,
+        id: row.id,
+        date,
+        category,
+        encrypted: true,
+        encryptionVersion: 2,
+        status: reviewReasons.length
+            ? "review"
+            : event.status,
+        reviewReasons: [...new Set(reviewReasons)]
+    };
+
+    return {
+        ...item,
+        rentCandidate: rentMatch(item, rule)
+    };
+}
+
 function unsealAlert(row,secret,rule){
+    if (row.sealed?.startsWith("BP2")) {
+    return unsealAlertV2(row, secret, rule);
+    }
     const packet=decode(row.sealed.slice(3));
     if(!row.sealed.startsWith("BP1") || packet.length!==328) throw Error();
     const plain=nacl.box.open(packet.slice(56),packet.slice(32,56),packet.slice(0,32),decode(secret));
