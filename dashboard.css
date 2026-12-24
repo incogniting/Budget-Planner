@@ -225,3 +225,20 @@ body.signed-in.light-mode {
 }
 
 #period {font-family:var(--font-head)}
+
+#noticeDialog {margin:auto;width:min(92vw,440px);max-height:82dvh;overflow:auto;border:1px solid var(--border);border-radius:22px;padding:18px;background:var(--surface);color:var(--text);font:16px var(--font-body)}
+#noticeDialog::backdrop {background:#04122199}
+#noticeDialog header {display:flex;justify-content:space-between;align-items:center;gap:8px}
+#noticeDialog h2 {font:700 22px var(--font-head);margin:0}
+#noticeDialog button {background:none;color:inherit;cursor:pointer;font:inherit;border:0;min-height:44px}
+#noticeDialog header button {color:var(--mint);min-width:44px}
+#noticeDialog>header button {font-size:26px}
+#noticeDialog .noticeRow {display:flex;align-items:center;gap:12px;text-align:left;padding:14px 4px;border-top:1px solid var(--border);width:100%;overflow-wrap:anywhere}
+#noticeDialog .glyph {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7}
+.noticeRow i {display:grid;place-items:center;background:var(--wash);color:var(--mint);width:40px;height:40px;border-radius:13px;flex:none}
+#noticeDialog button.noticeRow:after {content:"›";margin-left:auto;color:var(--muted);font-size:24px}
+#noticeDialog button.noticeRow:hover {background:var(--surface-2)}
+.noticeRow small,.accountList small {display:block;color:var(--muted);line-height:1.45;font-weight:400;margin-top:3px}
+.accountList>small {padding:0 18px 12px}
+#sessionNotices header {margin-top:12px;color:var(--muted);font-size:14px}
+#noticeLog strong {font-weight:500;font-size:14px}
