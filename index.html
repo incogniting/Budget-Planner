@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -248,7 +248,19 @@
             <div class="profileGroups">
                 <div class="accountList">
                     <button onclick="openSettings()"><i data-icon="controls"></i><span id="btnSettings">Settings</span></button>
-                    <button onclick="openInbox()"><i data-icon="bell"></i><span id="inboxButton">iPhone Inbox</span></button>
+                    <button onclick="exportEncryptedBackup()">
+    <span>Export Encrypted Backup</span>
+</button>
+
+<button onclick="importEncryptedBackup()">
+    <span>Restore Encrypted Backup</span>
+</button>
+
+<button onclick="openAccountManager()">
+    <i data-icon="controls"></i>
+    <span>Accounts &amp; Cards</span>
+</button>
+<button onclick="openInbox()"><i data-icon="bell"></i><span id="inboxButton">iPhone Inbox</span></button>
                     <button onclick="applyRecurring()"><i data-icon="history"></i><span><span id="btnApplyRecurring">Apply Recurring</span><small data-label="repeatHelp"></small></span></button>
                 </div>
                 <details class="accountList"><summary><i data-icon="folder"></i><span data-label="backup"></span></summary>
@@ -542,18 +554,100 @@
         <label>Amount (₩)<input type="number" min="1" step="1" id="inboxAmount" required></label>
         <label>Date<input type="date" id="inboxDate" required></label>
         <label>Category<select id="inboxCategory">
-            <option>Expenses</option><option>Bills</option><option>Income</option>
-            <option>Savings</option><option>Debt</option>
-        </select></label>
+    <option>Expenses</option>
+    <option>Bills</option>
+    <option>Income</option>
+    <option>Savings</option>
+    <option>Debt</option>
+    <option>Transfer</option>
+    <option>Refund</option>
+    <option>Travel</option>
+</select></label>
         <button class="btn-tool">Add to budget</button>
         <button class="btn-tool" type="button" id="skipCapture">Discard</button>
     </form>
 </dialog>
+<dialog id="accountManager" aria-labelledby="accountManagerTitle">
+    <header>
+        <h2 id="accountManagerTitle">Accounts &amp; Cards</h2>
+        <button type="button" class="btn-tool"
+            onclick="document.getElementById('accountManager').close()">
+            Close
+        </button>
+    </header>
+
+    <p>Connect notification sources to your financial accounts.</p>
+
+    <div id="mappedAccounts"></div>
+
+    <form id="accountMappingForm">
+
+        <h3 id="mappingFormTitle">Add account</h3>
+
+        <input type="hidden" id="mappingId">
+
+        <div class="field">
+            <label for="mappingName">Account name</label>
+            <input id="mappingName" maxlength="100"
+                placeholder="e.g. Shinhan Salary Account"
+                required>
+        </div>
+
+        <div class="field">
+            <label for="mappingType">Account type</label>
+            <select id="mappingType">
+                <option value="bank">Bank account</option>
+                <option value="card">Credit or debit card</option>
+                <option value="wallet">Digital wallet</option>
+                <option value="transit">Transit card</option>
+            </select>
+        </div>
+
+        <label class="mappingOwnership">
+            <input type="checkbox" id="mappingOwned" checked>
+            This account belongs to me
+        </label>
+
+        <h3>Notification sources</h3>
+
+        <p class="mappingHelp">
+            Use the exact masked account identifier shown
+            in your captured notification. Never enter
+            a full account or card number.
+        </p>
+
+        <div id="mappingAliases"></div>
+
+        <button type="button" class="btn-tool"
+            id="addMappingAlias">
+            + Add notification source
+        </button>
+
+        <p id="mappingError" role="alert"></p>
+
+        <div class="mappingActions">
+            <button type="submit" class="btn-save">
+                Save account
+            </button>
+
+            <button type="button" class="btn-cancel"
+                id="resetMapping">
+                Cancel / Reset
+            </button>
+        </div>
+    </form>
+</dialog>
+
 <script src="profile.js"></script>
 <script src="script.js"></script>
 <script src="nacl-fast.min.js"></script>
 <script src="secure.js"></script>
 <script src="inbox.js"></script>
 <script src="dashboard.js"></script>
+<script src="accounts.js"></script>
+<script src="backup.js"></script>
 </body>
 </html>
+
+
+

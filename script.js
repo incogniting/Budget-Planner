@@ -1,4 +1,4 @@
-// ════════════════════════════════════════════
+﻿// ════════════════════════════════════════════
 //  LANGUAGE SYSTEM  (Priority 1)
 // ════════════════════════════════════════════
 const LANG = {
@@ -640,10 +640,98 @@ function exportCSV() {
     showToast(t("toastExported"));
 }
 function exportJSON() {
-    if (!confirm("JSON includes readable financial data, payments and settings. Save it somewhere private?")) return;
-        downloadFile(JSON.stringify(snapshot(),null,2),"budget-backup.json","application/json");
-    showToast(t("toastExported"));
+    if (!activeProfile) return;
+
+    if (!confirm(
+        "This readable JSON backup includes financial " +
+        "records, account mappings and reconciliation " +
+        "history. Store it somewhere private."
+    )) {
+        return;
+    }
+
+    try {
+        const backup = createBackupV2();
+
+        const date = new Date()
+            .toISOString()
+            .slice(0, 10);
+
+        downloadFile(
+            JSON.stringify(backup, null, 2),
+            "budget-backup-v2-" + date + ".json",
+            "application/json"
+        );
+
+        showToast(t("toastExported"));
+
+    } catch (error) {
+        showToast(
+            "Backup failed: " + error.message,
+            "error"
+        );
+    }
 }
+
+async function restoreBudgetBackup(imported) {
+    if (!activeProfile) {
+        throw Error("No active profile");
+    }
+
+    const profile = activeProfile;
+    const state = parseBackupV2(imported);
+
+    const warning = imported.version === 1
+        ? "\n\nThis older backup does not contain " +
+          "reconciliation history or account mappings."
+        : "";
+
+    if (!confirm(
+        "Replace transactions, payments, settings, " +
+        "account mappings and reconciliation history?" +
+        warning +
+        "\n\nExport your current backup first."
+    )) {
+        return false;
+    }
+
+    const previous = JSON.parse(
+        JSON.stringify(createBackupV2())
+    );
+
+    try {
+        restoreState(state);
+
+        profile.reconciliation =
+            state.reconciliation;
+
+        if (await save() === false) {
+            throw Error("Backup could not be saved");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            restoreState(previous);
+
+            profile.reconciliation =
+                previous.reconciliation;
+        }
+
+        throw error;
+    }
+
+    if (activeProfile !== profile) {
+        return false;
+    }
+
+    render();
+    renderSavingsGoals();
+
+    showToast(t("toastImported"));
+
+    return true;
+}
+
 function downloadFile(content,filename,type) {
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([content],{type}));
@@ -655,7 +743,7 @@ function importData() {
     input.onchange=e=>{
         const file=e.target.files[0]; if (!file) return;
         const reader=new FileReader();
-        reader.onload=ev=>{
+        reader.onload=async ev=>{
             try {
                 let imported;
                 if (file.name.endsWith(".json")) {
@@ -673,10 +761,7 @@ function importData() {
                     });
                 }
                 if (!Array.isArray(imported)) {
-                    const state = parseBackup(imported);
-                    if (!confirm("Replace transactions, payments and settings with this backup?")) return;
-                    restoreState(state);
-                    save(); render(); renderSavingsGoals(); showToast(t("toastImported"));
+                    await restoreBudgetBackup(imported);
                     return;
                 }
                 const ids=new Set(data.map(i=>i.id));
@@ -1284,3 +1369,4 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) hideP
 applyTheme(currentTheme);
 applyLanguage();
 showPublicPage("login");
+

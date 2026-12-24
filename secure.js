@@ -94,27 +94,109 @@ Script.complete();`;
 }
 
 function makeSenderV2(publicKey) {
+    if (
+        typeof senderLibrary !== "string" ||
+        typeof parserRules !== "string"
+    ) {
+        throw Error("Sender library unavailable");
+    }
+
+    if (decode(publicKey).length !== 32) {
+        throw Error("Invalid public key");
+    }
+
     const source =
         senderLibrary + "\n" +
         parserRules + "\n" +
         sealAlertV2.toString();
 
-    return `// Budget Planner BP2 - encrypted sender
-const text = args.shortcutParameter;
+    return `// Budget Planner BP2
+// Offline notification parser and encrypted sender.
+// Contains only the receiver public key.
 
-if (typeof text !== "string") {
-    throw Error("Pass JSON text from Shortcuts");
+const parameter = args.shortcutParameter;
+
+if (!parameter) {
+    throw Error("Missing notification input");
 }
 
+const input = typeof parameter === "string"
+    ? JSON.parse(parameter)
+    : parameter;
+
+if (
+    !input ||
+    typeof input.source !== "string" ||
+    !input.source.trim() ||
+    typeof input.text !== "string" ||
+    !input.text.trim()
+) {
+    throw Error("Invalid notification fields");
+}
+
+const notificationText = input.text.normalize("NFKC");
+
+const securityPattern =
+    /OTP|인증번호|인증코드|비밀번호|verification code|security code|one.time password|authentication code/i;
+
+const failedPattern =
+    /승인거절|결제실패|거래실패|이체실패|출금실패|declined|payment failed|transaction failed/i;
+
+const transactionPattern =
+    /입금|급여|출금|결제|승인|사용금액|환불|취소|이체|송금|충전|교통비|승차|하차|deposit|salary|withdrawal|payment|purchase|refund|transfer|credited|debited|reversal|top.?up|transit/i;
+
+if (
+    securityPattern.test(notificationText) ||
+    failedPattern.test(notificationText) ||
+    !transactionPattern.test(notificationText)
+) {
+    Script.setShortcutOutput("SKIP");
+    Script.complete();
+    return;
+}
+
+const receivedAt =
+    input.receivedAt || new Date().toISOString();
+
+if (!Number.isFinite(Date.parse(receivedAt))) {
+    throw Error("Invalid receipt timestamp");
+}
+
+if (
+    input.eventId !== undefined &&
+    (
+        typeof input.eventId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,80}$/.test(input.eventId)
+    )
+) {
+    throw Error("Invalid event ID");
+}
+
+const payload = {
+    source: input.source.trim(),
+    text: input.text,
+    eventId: input.eventId || null,
+    receivedAt: new Date(receivedAt).toISOString()
+};
+
 const page = new WebView();
+
 await page.loadHTML("<html><body></body></html>");
 
-const code = ${JSON.stringify(source)}
-    + "\\nsealAlertV2("
-    + JSON.stringify(text)
-    + ","
-    + JSON.stringify(${JSON.stringify(publicKey)})
-    + ")";
+const library = ${JSON.stringify(source)};
+const recipient = ${JSON.stringify(publicKey)};
+
+const code =
+    library +
+    "\\n(function() {" +
+    "const input = " + JSON.stringify(payload) + ";" +
+    "if (!input.eventId) {" +
+    "input.eventId = Array.from(nacl.randomBytes(16)," +
+    "b => b.toString(16).padStart(2,'0')).join('');" +
+    "}" +
+    "return sealAlertV2(JSON.stringify(input)," +
+    JSON.stringify(recipient) + ");" +
+    "})()";
 
 const result = await page.evaluateJavaScript(code);
 
@@ -127,9 +209,9 @@ if (
 }
 
 Script.setShortcutOutput(result);
-Script.complete();`;
+Script.complete();
+`;
 }
-
 function unsealAlertV2(row, secret, rule) {
     if (
         typeof row.sealed !== "string" ||
@@ -293,8 +375,8 @@ function setupEncryption(required,verified,locked){
     el("copySender").onclick=async()=>{
         const key=nacl.box.keyPair.fromSecretKey(decode(activeProfile.receiver)).publicKey;
         try {
-            await navigator.clipboard.writeText(makeSender(base64(key)));
-            el("setupInfo").textContent="Copied. Paste into a new Scriptable script named Budget Seal. Pass three lines of Text (bank, amount, type). Send only its output as sealed.";
+            await navigator.clipboard.writeText(makeSenderV2(base64(key)));
+            el("setupInfo").textContent="BP2 sender copied. Paste into Scriptable as Budget Seal. Pass JSON containing source, text, eventId and receivedAt. Send only the encrypted output as sealed.";
         } catch {el("setupInfo").textContent="Allow clipboard access and try again.";}
     };
     el("requireEncryption").onclick=()=>runInbox(async()=>{
@@ -303,3 +385,5 @@ function setupEncryption(required,verified,locked){
         await loadCapture();
     });
 }
+
+
