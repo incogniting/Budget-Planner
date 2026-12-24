@@ -1,356 +1,504 @@
 
-const SOURCES = Object.freeze({
-  "SOL Global": "SOL Global",
-  "신한은행": "Shinhan",
-  "Shinhan": "Shinhan",
-  "신한카드": "Shinhan Card",
-  "Shinhan Card": "Shinhan Card",
-  "1544-7200": "Shinhan Card",
-  "KB스타뱅킹": "KB",
-  "국민은행": "KB",
-  "KB": "KB",
-  "현대카드": "Hyundai Card",
-  "Hyundai Card": "Hyundai Card",
-  "MobileTmoney": "T-money",
-  "모바일티머니": "T-money",
-  "티머니": "T-money",
-  "T-money": "T-money",
-  "Wallet": "Wallet",
-  "Apple Wallet": "Wallet",
-  "KakaoTalk": "KakaoTalk"
-});
+const SOURCE_ALIASES = {
+    "sol global": "SOL Global",
+    "신한 sol": "SOL Global",
+    "신한은행": "Shinhan",
+    "shinhan": "Shinhan",
+    "shinhan card": "Shinhan Card",
+    "신한카드": "Shinhan Card",
+    "1544-7200": "Shinhan Card",
+    "kb": "KB",
+    "kb스타뱅킹": "KB",
+    "국민은행": "KB",
+    "hyundai card": "Hyundai Card",
+    "현대카드": "Hyundai Card",
+    "mobiletmoney": "T-money",
+    "모바일티머니": "T-money",
+    "티머니": "T-money",
+    "t-money": "T-money",
+    "wallet": "Wallet",
+    "apple wallet": "Wallet",
+    "kakaotalk": "KakaoTalk",
+    "카카오톡": "KakaoTalk"
+};
 
-const KST_OFFSET = 9 * 60 * 60 * 1000;
+function normalizeText(value) {
+    return String(value ?? "")
+        .normalize("NFKC")
+        .replace(/\r\n?/g, "\n")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .trim();
+}
 
-function normalizeSource(source) {
-  const name = source.trim();
+function normalizeSource(value) {
+    const key = normalizeText(value).toLowerCase();
 
-  return Object.hasOwn(SOURCES, name)
-    ? SOURCES[name]
-    : null;
+    return SOURCE_ALIASES[key] || "Unknown";
 }
 
 function detectType(text) {
-  if (/승인취소|결제취소|환불|refund|reversal|cancel/i.test(text))
-    return "refund";
+    if (
+        /승인취소|승인\s*취소|결제취소|환불|refund|reversal|cancelled|canceled/i.test(text)
+    ) {
+        return "refund";
+    }
 
-  if (/충전|top[ -]?up/i.test(text))
-    return "topup";
+    if (
+        /충전|top[\s-]?up|recharge/i.test(text)
+    ) {
+        return "topup";
+    }
 
-  if (/입금|deposit|credited/i.test(text))
-    return "deposit";
+    if (
+        /입금|deposit|credited|received money/i.test(text)
+    ) {
+        return "deposit";
+    }
 
-  if (/출금|withdrawal|debited/i.test(text))
-    return "withdrawal";
+    if (
+        /출금|withdrawal|withdrawn|debited/i.test(text)
+    ) {
+        return "withdrawal";
+    }
 
-  if (/승인|결제|approval|payment|purchase/i.test(text))
-    return "payment";
+    if (
+        /승인|결제|approval|approved|payment|purchase/i.test(text)
+    ) {
+        return "payment";
+    }
 
-  if (/이체|송금|transfer/i.test(text))
-    return "transfer";
+    if (
+        /승차|하차|교통요금|transit fare|bus fare/i.test(text)
+    ) {
+        return "travel";
+    }
 
-  return "unknown";
+    if (
+        /이체|송금|transfer|remittance/i.test(text)
+    ) {
+        return "transfer";
+    }
+
+    return "unknown";
+}
+
+function detectDirection(kind, text) {
+    if (kind === "deposit" || kind === "refund") {
+        return "incoming";
+    }
+
+    if (
+        ["withdrawal", "payment", "travel"].includes(kind)
+    ) {
+        return "outgoing";
+    }
+
+    if (kind === "transfer") {
+        if (/받은|받기|수신|received/i.test(text)) {
+            return "incoming";
+        }
+
+        if (/보낸|보내기|송금완료|sent/i.test(text)) {
+            return "outgoing";
+        }
+    }
+
+    return "unknown";
 }
 
 function extractAmount(text) {
-  // Remove balance, cumulative spending and credit limits.
-  const cleaned = text.replace(
-    /(?:가용잔액|잔액|balance|누적(?:금액)?|이용가능금액|이용한도)[ \t]*[:：]?[ \t]*(?:KRW[ \t]*)?[\d,]+[ \t]*(?:원|KRW)?/gi,
-    ""
-  );
+    const cleaned = text.replace(
+        /(?:잔액|잔고|누적|한도|balance|available|total spending)[^\n]*?(?:KRW[ \t]*[0-9,]+|[0-9,]+[ \t]*원)/gi,
+        ""
+    );
 
-  // Horizontal whitespace only.
-  // Prevents timestamps from being interpreted as amounts.
-  const matches = [
-    ...cleaned.matchAll(
-      /(?:\bKRW[ \t]+(\d+(?:,\d{3})*)(?![\d,])|(?<![\d,:])(\d+(?:,\d{3})*)[ \t]*(?:원|KRW\b))/gi
-    )
-  ];
+    const matches = [
+        ...cleaned.matchAll(
+            /KRW[ \t]*([0-9][0-9,]*)|([0-9][0-9,]*)[ \t]*원/gi
+        )
+    ];
 
-  // Never guess between multiple transaction amounts.
-  if (matches.length !== 1) return null;
+    const values = matches
+        .map(match => Number(
+            (match[1] || match[2]).replaceAll(",", "")
+        ))
+        .filter(value =>
+            Number.isSafeInteger(value) &&
+            value > 0 &&
+            value <= 999999999999
+        );
 
-  const amount = Number(
-    (matches[0][1] || matches[0][2]).replace(/,/g, "")
-  );
+    const unique = [...new Set(values)];
 
-  return Number.isSafeInteger(amount) && amount > 0
-    ? amount
-    : null;
+    return {
+        amount: unique.length === 1 ? unique[0] : null,
+        ambiguous: unique.length > 1
+    };
+}
+
+function makeKoreanTimestamp(
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second = 0
+) {
+    const values = [
+        year, month, day, hour, minute, second
+    ].map(Number);
+
+    const [y, m, d, h, min, s] = values;
+
+    const local = new Date(
+        Date.UTC(y, m - 1, d, h, min, s)
+    );
+
+    if (
+        local.getUTCFullYear() !== y ||
+        local.getUTCMonth() !== m - 1 ||
+        local.getUTCDate() !== d ||
+        local.getUTCHours() !== h ||
+        local.getUTCMinutes() !== min ||
+        local.getUTCSeconds() !== s
+    ) {
+        return null;
+    }
+
+    return new Date(
+        local.getTime() - 9 * 3600000
+    ).toISOString();
 }
 
 function extractTimestamp(text, receivedAt) {
-  const pad = value => String(value).padStart(2, "0");
+    const full = text.match(
+        /(\d{4})[./-](\d{1,2})[./-](\d{1,2})[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?/
+    );
 
-  function makeDate(y, m, d, h, min, s) {
-    const year = Number(y);
-    const month = Number(m);
-    const day = Number(d);
-    const hour = Number(h);
-    const minute = Number(min);
-    const second = Number(s || 0);
-
-    if (
-      month < 1 || month > 12 ||
-      day < 1 || day > 31 ||
-      hour < 0 || hour > 23 ||
-      minute < 0 || minute > 59 ||
-      second < 0 || second > 59
-    ) {
-      return null;
+    if (full) {
+        return {
+            occurredAt: makeKoreanTimestamp(
+                full[1], full[2], full[3],
+                full[4], full[5], full[6] || 0
+            ),
+            timePrecision: full[6] ? "second" : "minute"
+        };
     }
 
-    const value =
-      `${year}-${pad(month)}-${pad(day)}T` +
-      `${pad(hour)}:${pad(minute)}:${pad(second)}+09:00`;
+    const short = text.match(
+        /(?:^|[^\d./-])(\d{1,2})[./-](\d{1,2})[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?/
+    );
 
-    const date = new Date(value);
+    if (short) {
+        const receipt = new Date(receivedAt);
 
-    if (Number.isNaN(date.getTime())) return null;
+        const korea = new Date(
+            receipt.getTime() + 9 * 3600000
+        );
 
-    const kst = new Date(date.getTime() + KST_OFFSET);
+        const year = korea.getUTCFullYear();
 
-    if (
-      kst.getUTCFullYear() !== year ||
-      kst.getUTCMonth() + 1 !== month ||
-      kst.getUTCDate() !== day
-    ) {
-      return null;
+        const candidates = [
+            year - 1,
+            year,
+            year + 1
+        ].map(y => makeKoreanTimestamp(
+            y, short[1], short[2],
+            short[3], short[4], short[5] || 0
+        )).filter(Boolean);
+
+        candidates.sort((a, b) =>
+            Math.abs(Date.parse(a) - receipt.getTime()) -
+            Math.abs(Date.parse(b) - receipt.getTime())
+        );
+
+        return {
+            occurredAt: candidates[0] || null,
+            timePrecision: short[5] ? "second" : "minute"
+        };
     }
-
-    return date;
-  }
-
-  // Full timestamp: YYYY.MM.DD HH:mm:ss
-  const full = text.match(
-    /(\d{4})[./-](\d{1,2})[./-](\d{1,2})[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?/
-  );
-
-  if (full) {
-    const [, y, m, d, h, min, s] = full;
-    const date = makeDate(y, m, d, h, min, s);
 
     return {
-      occurredAt: date ? date.toISOString() : null,
-      timePrecision: date
-        ? (s ? "second" : "minute")
-        : "unknown"
+        occurredAt: null,
+        timePrecision: "unknown"
     };
-  }
-
-  // Short timestamp: MM/DD HH:mm
-  const short = text.match(
-    /(?<![\d./-])(\d{1,2})[./-](\d{1,2})[ \t]+(\d{1,2}):(\d{2})(?::(\d{2}))?/
-  );
-
-  if (short) {
-    const [, m, d, h, min, s] = short;
-    const received = new Date(receivedAt);
-
-    const year = new Date(
-      received.getTime() + KST_OFFSET
-    ).getUTCFullYear();
-
-    const candidates = [year - 1, year, year + 1]
-      .map(y => makeDate(y, m, d, h, min, s))
-      .filter(Boolean)
-      .sort((a, b) =>
-        Math.abs(a - received) - Math.abs(b - received)
-      );
-
-    if (candidates.length) {
-      return {
-        occurredAt: candidates[0].toISOString(),
-        timePrecision: s ? "second" : "minute"
-      };
-    }
-  }
-
-  return {
-    occurredAt: null,
-    timePrecision: "unknown"
-  };
-}
-
-function extractAccount(text) {
-  const labelled = text.match(
-    /(?:계좌(?:번호)?|account|카드(?:번호)?|card)[ \t]*[:：]?[ \t]*([\d*-]{4,})/i
-  );
-
-  if (labelled) {
-    return maskAccount(labelled[1]);
-  }
-
-  const masked = text.match(
-    /(?<![\d*])(?:\d{2,6}[- ]?)?\*{2,}(?:[- ]?[\d*]+)*(?![\d*])/
-  );
-
-  return masked ? maskAccount(masked[0]) : null;
 }
 
 function maskAccount(value) {
-  const digits = value.replace(/\D/g, "");
+    const cleaned = normalizeText(value);
 
-  // Do not retain complete account or card numbers.
-  if (!value.includes("*")) {
-    return digits.length >= 4
-      ? `****${digits.slice(-4)}`
-      : null;
-  }
+    if (!cleaned) return null;
 
-  return value;
+    const digits = cleaned.replace(/\D/g, "");
+
+    if (digits.length < 4) return null;
+
+    if (/[*•●xX]/.test(cleaned)) {
+        return cleaned.slice(0, 80);
+    }
+
+    return "****" + digits.slice(-4);
 }
 
-function extractCounterparty(text, source) {
-  // Explicitly labelled merchant, sender or recipient.
-  const labelled = text.match(
-    /(?:가맹점|보낸분|보낸사람|받는분|받는사람|입금자|수취인|merchant|sender|recipient)[ \t]*[:：][ \t]*([^\r\n]+)/i
-  );
+function extractAccount(text) {
+    const labelled = text.match(
+        /(?:계좌번호|계좌|카드번호|account(?: number)?|card number)[ \t:：]*([0-9*•●xX-]{4,30})/i
+    );
 
-  if (labelled) {
-    return labelled[1].trim();
-  }
+    if (labelled) {
+        return maskAccount(labelled[1]);
+    }
 
-  // Positional merchant extraction for card messages.
-  if (!["Shinhan Card", "Hyundai Card"].includes(source)) {
+    const masked = text.match(
+        /[0-9*•●xX-]{4,30}/g
+    ) || [];
+
+    for (const candidate of masked) {
+        if (/[*•●xX]/.test(candidate)) {
+            const account = maskAccount(candidate);
+
+            if (account) return account;
+        }
+    }
+
     return null;
-  }
-
-  const lines = text
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean);
-
-  const last = lines.at(-1);
-
-  if (!last) return null;
-
-  // Reject metadata rather than guessing a merchant.
-  if (
-    /잔액|누적|한도|승인|취소|APPROVAL|KRW|일시불|고객센터|https?:|balance/i.test(last) ||
-    /\d[\d,]*[ \t]*원/.test(last) ||
-    /\d{1,2}[./-]\d{1,2}[ \t]+\d{1,2}:\d{2}/.test(last) ||
-    /^[\d* -]+$/.test(last)
-  ) {
-    return null;
-  }
-
-  return last;
 }
 
-function detectDirection(kind) {
-  switch (kind) {
-    case "deposit":
-    case "refund":
-      return "incoming";
+function cleanParty(value) {
+    const result = normalizeText(value)
+        .replace(/^[\s:：-]+/, "")
+        .trim();
 
-    case "payment":
-    case "withdrawal":
-      return "outgoing";
+    if (!result || result.length > 200) {
+        return null;
+    }
 
-    default:
-      return "unknown";
-  }
+    if (
+        /^(?:입금|출금|승인|결제|approval|payment|일시불|잔액|balance)$/i.test(result)
+    ) {
+        return null;
+    }
+
+    return result;
+}
+
+function labelledValue(text, labels) {
+    const pattern = new RegExp(
+        "(?:^|\\n)[ \\t]*(?:" +
+        labels +
+        ")[ \\t]*[:：][ \\t]*([^\\n]+)",
+        "i"
+    );
+
+    const match = text.match(pattern);
+
+    return match ? cleanParty(match[1]) : null;
+}
+
+function extractParties(text, source, kind) {
+    const sender = labelledValue(
+        text,
+        "보낸분|보낸사람|입금자|송금인|sender|from"
+    );
+
+    const recipient = labelledValue(
+        text,
+        "받는분|받는사람|수취인|출금처|recipient|to"
+    );
+
+    const merchant = labelledValue(
+        text,
+        "가맹점|사용처|상호|merchant|store"
+    );
+
+    const description = labelledValue(
+        text,
+        "적요|거래내용|내용|description|counterparty"
+    );
+
+    let fallback = null;
+
+    const lines = text.split("\n")
+        .map(line => line.trim())
+        .filter(Boolean);
+
+    for (let i = lines.length - 1; i >= 0; i--) {
+        const line = lines[i];
+
+        if (
+            /잔액|잔고|누적|한도|balance|available/i.test(line) ||
+            /KRW|[0-9,]+\s*원/i.test(line) ||
+            /\d{1,2}:\d{2}/.test(line) ||
+            /승인|입금|출금|결제|일시불|approval/i.test(line) ||
+            /계좌|카드번호|account number/i.test(line) ||
+            /[*•●]/.test(line) ||
+            /^\[.*\]$/.test(line) ||
+            normalizeSource(line) !== "Unknown" ||
+            /^\d+$/.test(line)
+        ) {
+            continue;
+        }
+
+        fallback = cleanParty(line);
+
+        if (fallback) break;
+    }
+
+    let counterparty = null;
+
+    if (kind === "deposit") {
+        counterparty = sender || description || fallback;
+    } else if (kind === "withdrawal") {
+        counterparty = recipient || merchant ||
+            description || fallback;
+    } else {
+        counterparty = merchant || recipient ||
+            sender || description || fallback;
+    }
+
+    return {
+        sender,
+        recipient,
+        counterparty,
+        merchant: ["payment", "refund", "travel"].includes(kind)
+            ? merchant || fallback
+            : merchant
+    };
+}
+
+function extractReference(text) {
+    const match = text.match(
+        /(?:승인번호|거래번호|reference|approval number|transaction id)[ \t:：]*([A-Za-z0-9_-]{4,80})/i
+    );
+
+    return match ? match[1] : null;
 }
 
 export function parseNotification({
-  source,
-  text,
-  eventId,
-  receivedAt = new Date().toISOString()
-}) {
-  if (
-    typeof source !== "string" ||
-    !source.trim() ||
-    typeof text !== "string" ||
-    !text.trim() ||
-    typeof eventId !== "string" ||
-    !eventId.trim()
-  ) {
-    throw new Error("Invalid notification input");
-  }
-
-  const received = new Date(receivedAt);
-
-  if (Number.isNaN(received.getTime())) {
-    throw new Error("Invalid notification receipt time");
-  }
-
-  text = text.normalize("NFKC").trim();
-  receivedAt = received.toISOString();
-
-  const normalizedSource = normalizeSource(source);
-  const kind = detectType(text);
-  const amount = extractAmount(text);
-  const timestamp = extractTimestamp(text, receivedAt);
-  const accountId = extractAccount(text);
-
-  const counterparty = extractCounterparty(
+    source,
     text,
-    normalizedSource
-  );
+    eventId,
+    receivedAt = new Date().toISOString()
+}) {
+    const body = normalizeText(text);
+    const bank = normalizeSource(source);
 
-  const direction = detectDirection(kind);
+    const receiptTime = new Date(receivedAt);
 
-  const merchant = ["payment", "refund"].includes(kind)
-    ? counterparty
-    : null;
+    if (!Number.isFinite(receiptTime.getTime())) {
+        throw Error("Invalid receipt timestamp");
+    }
 
-  const reviewReasons = [];
+    const receipt = receiptTime.toISOString();
 
-  if (!normalizedSource)
-    reviewReasons.push("unknown_source");
+    if (
+        typeof eventId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,80}$/.test(eventId)
+    ) {
+        throw Error("Invalid event ID");
+    }
 
-  if (amount === null)
-    reviewReasons.push("missing_or_ambiguous_amount");
+    const kind = detectType(body);
+    const direction = detectDirection(kind, body);
 
-  if (direction === "unknown")
-    reviewReasons.push("unknown_direction");
+    const { amount, ambiguous } = extractAmount(body);
 
-  if (!timestamp.occurredAt)
-    reviewReasons.push("missing_transaction_time");
+    const {
+        occurredAt,
+        timePrecision
+    } = extractTimestamp(body, receipt);
 
-  if (!counterparty)
-    reviewReasons.push("missing_counterparty");
+    const accountId = extractAccount(body);
 
-  if (!accountId)
-    reviewReasons.push("missing_account");
+    const parties = extractParties(
+        body, bank, kind
+    );
 
-  // Flag timestamps more than five minutes in the future.
-  if (
-    timestamp.occurredAt &&
-    new Date(timestamp.occurredAt).getTime() >
-      received.getTime() + 5 * 60 * 1000
-  ) {
-    reviewReasons.push("future_transaction_time");
-  }
+    const reference = extractReference(body);
 
-  // These must be reconciled before ledger posting.
-  if (["refund", "transfer", "topup"].includes(kind))
-    reviewReasons.push("requires_reconciliation");
+    const reviewReasons = [];
 
-  return {
-    schemaVersion: 2,
-    eventId: eventId.trim(),
-    source: normalizedSource || source.trim(),
-    accountId,
-    amount,
-    currency: "KRW",
-    direction,
-    kind,
-    occurredAt: timestamp.occurredAt,
-    timePrecision: timestamp.timePrecision,
-    receivedAt,
-    merchant,
-    counterparty,
+    if (bank === "Unknown") {
+        reviewReasons.push("unknown_source");
+    }
 
-    fromAccount:
-      direction === "outgoing" ? accountId : null,
+    if (amount === null) {
+        reviewReasons.push(
+            ambiguous ? "ambiguous_amount" : "missing_amount"
+        );
+    }
 
-    toAccount:
-      direction === "incoming" ? accountId : null,
+    if (direction === "unknown") {
+        reviewReasons.push("unknown_direction");
+    }
 
-    status: reviewReasons.length ? "review" : "parsed",
-    reviewReasons
-  };
+    if (!occurredAt) {
+        reviewReasons.push("missing_timestamp");
+    }
+
+    if (
+        occurredAt &&
+        Date.parse(occurredAt) >
+        receiptTime.getTime() + 300000
+    ) {
+        reviewReasons.push("future_timestamp");
+    }
+
+    if (!parties.counterparty) {
+        reviewReasons.push("missing_counterparty");
+    }
+
+    if (!accountId) {
+        reviewReasons.push("missing_account");
+    }
+
+    if (
+        ["refund", "transfer", "topup"].includes(kind)
+    ) {
+        reviewReasons.push("requires_reconciliation");
+    }
+
+    if (
+        parties.counterparty &&
+        !parties.sender &&
+        !parties.recipient &&
+        !parties.merchant
+    ) {
+        reviewReasons.push("unverified_counterparty");
+    }
+
+    return {
+        schemaVersion: 2,
+        eventId,
+        source: bank,
+        accountId,
+        amount,
+        currency: "KRW",
+        direction,
+        kind,
+        occurredAt,
+        timePrecision,
+        receivedAt: receipt,
+        merchant: parties.merchant,
+        counterparty: parties.counterparty,
+
+        fromAccount:
+            direction === "outgoing"
+                ? accountId
+                : null,
+
+        toAccount:
+            direction === "incoming"
+                ? accountId
+                : null,
+
+        reference,
+        referenceNamespace: reference ? bank : null,
+
+        status: reviewReasons.length
+            ? "review"
+            : "parsed",
+
+        reviewReasons
+    };
 }

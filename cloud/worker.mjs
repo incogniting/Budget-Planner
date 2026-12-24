@@ -53,7 +53,7 @@ export default {
         const reader=match(env.BP_READ);
         if(!reader && !match(env.BP_WRITE)) return fail(401);
         const len=Number(request.headers.get("Content-Length"));
-        if(!(len>0 && len<=1024)) return fail(413);
+        if(!(len>0 && len<=2048)) return fail(413);        
         let input;
         try{input=await request.json()}catch{return fail(400)}
         if(!input || typeof input!=="object" || Array.isArray(input)) return fail(400);
@@ -125,13 +125,26 @@ export class Inbox {
             for(const {id,payload} of this.sql.exec("SELECT id,payload FROM q WHERE payload IS NOT NULL AND expiry>? ORDER BY rowid LIMIT 50",now).toArray()){
                 const body=await crypto.subtle.decrypt({name:"AES-GCM",iv:payload.slice(0,12),additionalData:enc.encode(id)},await this.key,payload.slice(12));
                 const item=JSON.parse(new TextDecoder().decode(body));
-                if(item.sealed && input.version!==2) return fail(409);
+                if (item.sealed) {
+                    if (![2, 3].includes(input.version))
+                        return fail(409);
+
+                    if (
+                        item.sealed.startsWith("BP2") &&
+                        input.version !== 3
+                    ) return fail(409);
+                }
                 items.push(item.sealed ? {id,sealed:item.sealed} : {id,...item,rentCandidate:rentMatch(item,this.rent)});
             }
             return json({items,rentRule:this.rent,required:this.required()});
         }
-        const sealed=Object.keys(input).length===1 && typeof input.sealed==="string" &&
-            /^BP1[+a-zA-Z0-9/]{438}==$/.test(input.sealed);
+        const sealed =
+            Object.keys(input).length === 1 &&
+            typeof input.sealed === "string" &&
+            (
+                /^BP1[A-Za-z0-9+/]{438}==$/.test(input.sealed) ||
+                /^BP2[A-Za-z0-9+/]{1462}==$/.test(input.sealed)
+            );
         if(!sealed && this.required()) return fail(422);
         const item=sealed ? {sealed:input.sealed} : clean(input);
         if(!item) return fail(422);
