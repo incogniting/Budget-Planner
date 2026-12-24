@@ -120,7 +120,7 @@
         <div class="topline">
             <button class="period" id="period" aria-haspopup="dialog"><span id="periodTitle"></span><i data-icon="down"></i></button>
             <div class="bankPick"><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select><i data-icon="down"></i></div>
-            <button id="bell" aria-label="iPhone Inbox" onclick="openInbox()"><i data-icon="bell"></i><span id="badge" hidden></span></button>
+            <button id="bell" aria-label="Notifications" aria-haspopup="dialog" onclick="openNotices()"><i data-icon="bell"></i><span id="badge" hidden></span></button>
             <button class="primary" id="newEntry" onclick="newEntry()"><i data-icon="plus"></i><span data-label="add"></span></button>
         </div>
         <section id="homeView">
@@ -249,9 +249,10 @@
                 <div class="accountList">
                     <button onclick="openSettings()"><i data-icon="controls"></i><span id="btnSettings">Settings</span></button>
                     <button onclick="openInbox()"><i data-icon="bell"></i><span id="inboxButton">iPhone Inbox</span></button>
-                    <button onclick="applyRecurring()"><i data-icon="history"></i><span id="btnApplyRecurring">Apply Recurring</span></button>
+                    <button onclick="applyRecurring()"><i data-icon="history"></i><span><span id="btnApplyRecurring">Apply Recurring</span><small data-label="repeatHelp"></small></span></button>
                 </div>
                 <details class="accountList"><summary><i data-icon="folder"></i><span data-label="backup"></span></summary>
+                    <small data-label="backupHelp"></small>
                     <button onclick="exportJSON()"><span id="btnExportJSON">Export JSON</span></button>
                     <button onclick="exportCSV()"><span id="btnExportCSV">Export CSV</span></button>
                     <button onclick="importData()"><span id="btnImport">Import</span></button>
@@ -260,6 +261,14 @@
         </section>
     </main>
 </div>
+<dialog id="noticeDialog" aria-labelledby="noticeTitle">
+    <header><h2 id="noticeTitle" data-label="notices"></h2><button aria-label="Close" onclick="this.closest('dialog').close()">×</button></header>
+    <div id="noticeList"></div>
+    <section id="sessionNotices" hidden>
+        <header><strong data-label="session"></strong><button onclick="clearNotices()" data-label="clearNotices"></button></header>
+        <div id="noticeLog"></div>
+    </section>
+</dialog>
 <dialog id="monthDialog" aria-label="Choose month">
     <div class="yearRow"><button id="yearBack" aria-label="Previous year" data-icon="left"></button><strong id="yearTitle"></strong><button id="yearNext" aria-label="Next year" data-icon="right"></button></div>
     <div id="monthGrid"></div>

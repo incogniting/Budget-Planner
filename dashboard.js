@@ -25,6 +25,9 @@ function glyph(name,extra=""){
     return '<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="'+icons[name]+extra+'"/></svg>';
 }
 const words = {
+    notices:["Notifications","알림"],session:["This session","이번 세션"],clearNotices:["Clear","지우기"],
+    repeatHelp:["Copy missing monthly entries into this month. No money moves.","이번 달에 빠진 반복 내역만 추가합니다. 실제 결제는 없습니다."],
+    backupHelp:["JSON restores your budget. CSV is for spreadsheets. Both files are readable. Store them privately.","JSON은 예산 복원용이고 CSV는 스프레드시트용입니다. 두 파일을 안전하게 보관하세요."],
     backup:["Backups & exports","백업 및 내보내기"],todayMonth:["This month","이번 달"],cancel:["Cancel","취소"],
     home:["Home","홈"],analytics:["Analytics","분석"],history:["History","내역"],profile:["Profile","프로필"],
     add:["Add entry","내역 추가"],balance:["Available balance","사용 가능 금액"],income:["Income","수입"],out:["Expenses","지출"],
@@ -83,16 +86,11 @@ function startDashboard(){
     ui("searchInput").oninput=ui("historyCategory").onchange=ui("order").onchange=render;
     ui("removeRow").onclick=()=>{const id=editingId;closeEdit();deleteItem(id)};
     ui("payRow").onclick=()=>{const id=editingId;closeEdit();openPayDebt(id)};
-    new MutationObserver(updateBadge).observe(ui("inboxButton"),{childList:true,subtree:true});
+    for(const id of ["inboxButton","syncStatus"]) new MutationObserver(updateBadge).observe(ui(id),{childList:true,subtree:true});
+    setInterval(updateBadge,60000);
     selectView("home");
 }
-function updateBadge(){
-    const status=ui("inboxButton").textContent;
-    const number=status.match(/Review (\d+)/)?.[1] || (status.includes("Retry")?"!":"");
-    ui("badge").hidden=!number;
-    ui("badge").textContent=number;
-    ui("bell").setAttribute("aria-label",status);
-}
+
 function selectView(view){
     sectionName=view;
     for(const key of sections)ui(key+"View").hidden=key!==view;
@@ -191,6 +189,7 @@ function paintDashboard(records,totals,left,repayments){
     ui("net").textContent=cash(left);
     ui("cashIn").textContent=(privateAmounts?"":"+")+cash(totals.Income);
     ui("cashOut").textContent=cash(left-totals.Income);
+    updateBadge();
     plotBalance(records,repayments);
     const sorted=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
     ledger("recentRows",sorted.slice(0,4));
@@ -233,4 +232,75 @@ function setupMonths(){
     ui("allDates").onclick=()=>select(null);
     ui("thisDate").onclick=()=>select(currentMonthStr());
     ui("cancelMonth").onclick=()=>dialog.close();
+}
+
+const sessionMessages=[];
+function logNotice(msg){
+    sessionMessages.unshift({msg,time:new Date(),read:false});
+    sessionMessages.length=Math.min(15,sessionMessages.length);
+    updateBadge();
+}
+function clearNotices(){
+    sessionMessages.length=0;
+    updateBadge();
+}
+function openNotices(){
+    ui("noticeDialog").showModal();
+    updateBadge();
+    if(typeof pollInbox==="function") pollInbox();
+}
+function updateBadge(){
+    if(!getSession()) return;
+    const dialog=ui("noticeDialog"),ko=currentLang==="ko";
+    const status=ui("inboxButton").textContent;
+    const pending=Number(status.match(/Review (\d+)/)?.[1]||0);
+    const retry=status.includes("Retry");
+    const items=[];
+    const view=(section,category="")=>{
+        currentFilter=currentMonthStr();
+        ui("bankFilter").value="all";
+        goView(section,category);
+    };
+    const bankText=pending ? (ko?pending+"건 검토 대기":pending+" awaiting review") :
+        retry ? (ko?"연결 확인":"Check connection") :
+        status.includes("Synced") ? (ko?"검토할 내역 없음":"No payments awaiting review") :
+        (ko?"받은 편지함 열기":"Open inbox");
+    items.push(["bell",ko?"은행 알림":"Bank alerts",bankText,openInbox]);
+    const sync=ui("syncStatus").textContent;
+    if(!ui("syncPanel").hidden && activeProfile.cloud && !/^Syncing|^Synced/.test(sync)){
+        items.push(["cloud",ko?"동기화 확인":"Check cloud sync",sync,()=>goView("profile")]);
+    }
+    const month=currentMonthStr(),rows=data.filter(row=>row.date.startsWith(month));
+    if(rentInfo && currentCurrency==="₩" && new Date().getDate()>=rentInfo.day-(rentInfo.window||0)
+        && !rows.some(row=>row.category==="Bills" && /\brent\b|월세|방세/i.test(row.name))){
+        items.push(["home",ko?"월세 확인":"Check rent",shortDate(month+"-"+String(rentInfo.day).padStart(2,"0"))+" · "+(ko?"이번 달 기록 없음":"No rent entry this month"),()=>view("history","Bills")]);
+    }
+    const totals=budgetRows(rows);
+    for(const category of ["Expenses","Bills"]){
+        const goal=budgetGoals[category];
+        if(!(goal>0)) continue;
+        const used=totals.reduce((sum,row)=>sum+(row.category===category?row.amount:0),0);
+        if(used>=goal*.8) items.push([category,t(category.toLowerCase()),Math.floor(used/goal*100)+(ko?"% 사용 · 이번 달":"% of this month’s budget used"),()=>view("analytics")]);
+    }
+    if(dialog.open){
+        const makeRow=([icon,title,detail,action])=>{
+            const row=document.createElement(action?"button":"div");
+            row.className="noticeRow";
+            row.innerHTML="<i>"+glyph(icon)+"</i><span><strong></strong><small></small></span>";
+            row.querySelector("strong").textContent=title;
+            row.querySelector("small").textContent=detail;
+            if(action)row.onclick=()=>{dialog.close();action();};
+            return row;
+        };
+        ui("noticeList").replaceChildren(...items.map(makeRow));
+        ui("sessionNotices").hidden=!sessionMessages.length;
+        ui("noticeLog").replaceChildren(...sessionMessages.map(entry=>{
+            entry.read=true;
+            return makeRow(["history",entry.msg,entry.time.toLocaleTimeString(localeCode(),{hour:"2-digit",minute:"2-digit"})]);
+        }));
+    }
+    const count=pending+Number(retry)+items.length-1+sessionMessages.filter(entry=>!entry.read).length;
+    ui("badge").hidden=!count;
+    ui("badge").textContent=count>99?"99+":String(count);
+    ui("bell").setAttribute("aria-label",label("notices")+(count?" ("+count+")":""));
 }

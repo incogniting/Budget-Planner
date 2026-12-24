@@ -406,6 +406,7 @@ const saveSettings = save;
 //  TOAST NOTIFICATIONS
 // ════════════════════════════════════════════
 function showToast(msg,type="success") {
+    if(typeof logNotice==="function" && getSession()) logNotice(msg);
     const c=document.getElementById("toastContainer");
     const t=document.createElement("div");
     t.className=`toast toast-${type}`; t.textContent=msg;
@@ -455,7 +456,7 @@ function exportCSV() {
     showToast(t("toastExported"));
 }
 function exportJSON() {
-    if (confirm("JSON includes readable financial data, payments and settings. Save it somewhere private?"))
+    if (!confirm("JSON includes readable financial data, payments and settings. Save it somewhere private?")) return;
         downloadFile(JSON.stringify(snapshot(),null,2),"budget-backup.json","application/json");
     showToast(t("toastExported"));
 }
