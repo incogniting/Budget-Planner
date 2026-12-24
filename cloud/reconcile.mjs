@@ -1,338 +1,656 @@
 
 export const MATCH_WINDOW_MS = 120_000;
+export const TRANSFER_WINDOW_MS = 300_000;
+export const REFUND_WINDOW_MS = 90 * 86400000;
+
+const KNOWN_DIRECTIONS = [
+    "incoming",
+    "outgoing"
+];
+
+const TRANSFER_KINDS = [
+    "transfer",
+    "withdrawal",
+    "deposit",
+    "topup"
+];
 
 function normalizeName(value) {
-  return typeof value === "string"
-    ? value.normalize("NFKC")
-        .toLowerCase()
-        .replace(/\s+/g, "")
-        .trim()
-    : "";
+    return typeof value === "string"
+        ? value.normalize("NFKC")
+            .toLowerCase()
+            .replace(/\s+/g, "")
+            .trim()
+        : "";
 }
 
 function transactionTime(event) {
-  if (!event.occurredAt) return null;
+    if (!event?.occurredAt) return null;
 
-  const time = Date.parse(event.occurredAt);
+    const time = Date.parse(event.occurredAt);
 
-  return Number.isFinite(time) ? time : null;
+    return Number.isFinite(time) ? time : null;
 }
 
 function timeDifference(a, b) {
-  const first = transactionTime(a);
-  const second = transactionTime(b);
+    const first = transactionTime(a);
+    const second = transactionTime(b);
 
-  if (first === null || second === null)
-    return Infinity;
+    if (first === null || second === null) {
+        return Infinity;
+    }
 
-  return Math.abs(first - second);
+    return Math.abs(first - second);
 }
 
 function validAmount(event) {
-  return Number.isSafeInteger(event.amount)
-    && event.amount > 0;
+    return Number.isSafeInteger(event?.amount)
+        && event.amount > 0
+        && event.amount <= 999999999999;
 }
 
 function sameAmount(a, b) {
-  return validAmount(a)
-    && validAmount(b)
-    && a.amount === b.amount
-    && a.currency === b.currency;
+    return validAmount(a)
+        && validAmount(b)
+        && a.amount === b.amount
+        && a.currency === b.currency;
 }
 
 function sameCounterparty(a, b) {
-  const first = normalizeName(
-    a.merchant || a.counterparty
-  );
+    const first = normalizeName(
+        a.merchant || a.counterparty
+    );
 
-  const second = normalizeName(
-    b.merchant || b.counterparty
-  );
+    const second = normalizeName(
+        b.merchant || b.counterparty
+    );
 
-  return Boolean(first && second && first === second);
+    return Boolean(
+        first &&
+        second &&
+        first === second
+    );
 }
 
 function accountKey(event) {
-  if (!event.source || !event.accountId)
-    return null;
+    if (!event?.source || !event?.accountId) {
+        return null;
+    }
 
-  return `${event.source}:${event.accountId}`;
+    return `${event.source}:${event.accountId}`;
+}
+
+function resolveAccount(event, accountMap = {}) {
+    const key = accountKey(event);
+
+    if (!key) return null;
+
+    if (Array.isArray(accountMap)) {
+        return accountMap.find(account =>
+            account.aliases?.some(alias =>
+                alias.source === event.source &&
+                alias.accountId === event.accountId
+            )
+        ) || null;
+    }
+
+    if (!Object.hasOwn(accountMap, key)) {
+        return null;
+    }
+
+    const account = accountMap[key];
+
+    if (!account) return null;
+
+    if (typeof account === "string") {
+        return {
+            id: account,
+            owned: false
+        };
+    }
+
+    return account;
 }
 
 function sameAccount(a, b, accountMap) {
-  const first = accountKey(a);
-  const second = accountKey(b);
+    const firstKey = accountKey(a);
+    const secondKey = accountKey(b);
 
-  if (!first || !second) return false;
+    if (!firstKey || !secondKey) return false;
 
-  if (first === second) return true;
+    if (firstKey === secondKey) return true;
 
-  return Object.hasOwn(accountMap, first)
-    && Object.hasOwn(accountMap, second)
-    && Boolean(accountMap[first])
-    && accountMap[first] === accountMap[second];
+    const first = resolveAccount(a, accountMap);
+    const second = resolveAccount(b, accountMap);
+
+    return Boolean(
+        first?.id &&
+        second?.id &&
+        first.id === second.id
+    );
+}
+
+function distinctOwnedAccounts(a, b, accountMap) {
+    const first = resolveAccount(a, accountMap);
+    const second = resolveAccount(b, accountMap);
+
+    return Boolean(
+        first?.id &&
+        second?.id &&
+        first.owned === true &&
+        second.owned === true &&
+        first.id !== second.id
+    );
 }
 
 function sameReference(a, b) {
-  return Boolean(
-    a.reference &&
-    b.reference &&
-    a.referenceNamespace &&
-    a.referenceNamespace === b.referenceNamespace &&
-    a.reference === b.reference
-  );
+    return Boolean(
+        a.reference &&
+        b.reference &&
+        a.referenceNamespace &&
+        a.referenceNamespace === b.referenceNamespace &&
+        a.reference === b.reference
+    );
+}
+
+function conflictingReferences(a, b) {
+    return Boolean(
+        a.reference &&
+        b.reference &&
+        a.referenceNamespace &&
+        a.referenceNamespace === b.referenceNamespace &&
+        a.reference !== b.reference
+    );
+}
+
+function sameEventDetails(a, b) {
+    const fields = [
+        "source",
+        "accountId",
+        "amount",
+        "currency",
+        "direction",
+        "kind",
+        "occurredAt",
+        "merchant",
+        "counterparty",
+        "fromAccount",
+        "toAccount",
+        "reference",
+        "referenceNamespace"
+    ];
+
+    return fields.every(field =>
+        (a[field] ?? null) ===
+        (b[field] ?? null)
+    );
+}
+
+function oppositeDirections(a, b) {
+    return (
+        KNOWN_DIRECTIONS.includes(a.direction) &&
+        KNOWN_DIRECTIONS.includes(b.direction) &&
+        a.direction !== b.direction
+    );
+}
+
+function transferEvidence(a, b) {
+    const outgoing =
+        a.direction === "outgoing" ? a : b;
+
+    const incoming =
+        a.direction === "incoming" ? a : b;
+
+    const destinationMatches = Boolean(
+        outgoing.toAccount &&
+        incoming.accountId &&
+        outgoing.toAccount === incoming.accountId
+    );
+
+    const originMatches = Boolean(
+        incoming.fromAccount &&
+        outgoing.accountId &&
+        incoming.fromAccount === outgoing.accountId
+    );
+
+    return (
+        sameReference(a, b) ||
+        (destinationMatches && originMatches)
+    );
+}
+
+function compareRefund(a, b, accountMap) {
+    const refund =
+        a.kind === "refund" ? a : b;
+
+    const original =
+        a.kind === "refund" ? b : a;
+
+    if (
+        refund.direction !== "incoming" ||
+        original.direction !== "outgoing" ||
+        !["payment", "withdrawal"].includes(original.kind)
+    ) {
+        return null;
+    }
+
+    if (
+        !validAmount(refund) ||
+        !validAmount(original) ||
+        refund.currency !== original.currency ||
+        refund.amount > original.amount
+    ) {
+        return null;
+    }
+
+    const refundTime = transactionTime(refund);
+    const originalTime = transactionTime(original);
+
+    if (
+        refundTime === null ||
+        originalTime === null ||
+        refundTime < originalTime ||
+        refundTime - originalTime > REFUND_WINDOW_MS
+    ) {
+        return null;
+    }
+
+    const referenceMatches =
+        sameReference(refund, original);
+
+    const accountMatches =
+        sameAccount(refund, original, accountMap);
+
+    const merchantMatches =
+        sameCounterparty(refund, original);
+
+    if (
+        !referenceMatches &&
+        !(accountMatches && merchantMatches)
+    ) {
+        return null;
+    }
+
+    return {
+        type: "possible_refund",
+        reason: referenceMatches
+            ? "Matching payment reference"
+            : "Matching account and merchant",
+        partial: refund.amount < original.amount,
+        difference: refundTime - originalTime,
+        requiresReview: true
+    };
 }
 
 export function compareEvents(
-  incoming,
-  existing,
-  accountMap = {}
-) {
-  // Exact retry of a previously captured event.
-  if (
-    incoming.eventId &&
-    incoming.eventId === existing.eventId
-  ) {
-    const consistent =
-      incoming.source === existing.source &&
-      incoming.amount === existing.amount &&
-      incoming.currency === existing.currency &&
-      incoming.kind === existing.kind &&
-      incoming.direction === existing.direction &&
-      incoming.occurredAt === existing.occurredAt &&
-      incoming.accountId === existing.accountId &&
-      incoming.counterparty === existing.counterparty;
-
-    return {
-      type: consistent
-        ? "exact_duplicate"
-        : "event_id_conflict",
-      reason: consistent
-        ? "Same event ID and transaction details"
-        : "Same event ID with conflicting details"
-    };
-  }
-
-  if (!sameAmount(incoming, existing)) {
-    return { type: "different" };
-  }
-
-  const difference = timeDifference(
-    incoming,
-    existing
-  );
-
-  if (difference > MATCH_WINDOW_MS) {
-    return { type: "different" };
-  }
-
-  const merchantMatches = sameCounterparty(
-    incoming,
-    existing
-  );
-
-  const accountMatches = sameAccount(
     incoming,
     existing,
-    accountMap
-  );
+    accountMap = {}
+) {
+    if (!incoming || !existing) {
+        return { type: "different" };
+    }
 
-  const referenceMatches = sameReference(
-    incoming,
-    existing
-  );
+    // Detect retries and conflicting event IDs.
 
-  const differentSources =
-    incoming.source !== existing.source;
+    if (
+        incoming.eventId &&
+        incoming.eventId === existing.eventId
+    ) {
+        const consistent =
+            sameEventDetails(incoming, existing);
 
-  const knownDirections = [
-    "incoming",
-    "outgoing"
-  ];
+        return {
+            type: consistent
+                ? "exact_duplicate"
+                : "event_id_conflict",
 
-  if (
-    !knownDirections.includes(incoming.direction) ||
-    !knownDirections.includes(existing.direction)
-  ) {
-    return {
-      type: "manual_review",
-      reason: "Unknown transaction direction"
-    };
-  }
+            reason: consistent
+                ? "Same event ID and transaction details"
+                : "Same event ID with conflicting details"
+        };
+    }
 
-  // Opposite directions are never duplicates.
-  if (incoming.direction !== existing.direction) {
-    const refundPair =
-      incoming.kind === "refund" ||
-      existing.kind === "refund";
+    // Refunds may arrive days or weeks later.
 
-    if (refundPair &&
-        (merchantMatches || referenceMatches)) {
-      return {
-        type: "possible_refund",
-        reason: "Possible payment reversal",
-        difference
-      };
+    if (
+        incoming.kind === "refund" ||
+        existing.kind === "refund"
+    ) {
+        const refund = compareRefund(
+            incoming,
+            existing,
+            accountMap
+        );
+
+        if (refund) return refund;
+    }
+
+    if (!sameAmount(incoming, existing)) {
+        return { type: "different" };
+    }
+
+    const difference = timeDifference(
+        incoming,
+        existing
+    );
+
+    const merchantMatches =
+        sameCounterparty(incoming, existing);
+
+    const accountMatches =
+        sameAccount(incoming, existing, accountMap);
+
+    const referenceMatches =
+        sameReference(incoming, existing);
+
+    const differentSources =
+        incoming.source !== existing.source;
+
+    // Opposite directions are not duplicates.
+
+    if (oppositeDirections(incoming, existing)) {
+        if (difference > TRANSFER_WINDOW_MS) {
+            return { type: "different" };
+        }
+
+        const ownedAccounts =
+            distinctOwnedAccounts(
+                incoming,
+                existing,
+                accountMap
+            );
+
+        const transferKinds =
+            TRANSFER_KINDS.includes(incoming.kind) &&
+            TRANSFER_KINDS.includes(existing.kind);
+
+        const evidence =
+            transferEvidence(incoming, existing);
+
+        const topup =
+            incoming.kind === "topup" ||
+            existing.kind === "topup";
+
+        if (ownedAccounts && transferKinds) {
+            return {
+                type: topup
+                    ? "possible_topup"
+                    : "possible_internal_transfer",
+
+                reason: evidence
+                    ? "Owned accounts and matching transfer evidence"
+                    : "Matching amount between distinct owned accounts",
+
+                strongEvidence: evidence,
+                difference,
+                requiresReview: true
+            };
+        }
+
+        return {
+            type: "possible_transfer_or_reversal",
+            reason: "Matching amount with opposite directions",
+            difference,
+            requiresReview: true
+        };
+    }
+
+    if (difference > MATCH_WINDOW_MS) {
+        return { type: "different" };
+    }
+
+    if (
+        !KNOWN_DIRECTIONS.includes(incoming.direction) ||
+        !KNOWN_DIRECTIONS.includes(existing.direction)
+    ) {
+        return {
+            type: "manual_review",
+            reason: "Unknown transaction direction",
+            difference
+        };
+    }
+
+    if (conflictingReferences(incoming, existing)) {
+        return {
+            type: "different",
+            reason: "Different transaction references"
+        };
+    }
+
+    const compatibleKinds =
+        incoming.kind === existing.kind ||
+        (
+            ["payment", "withdrawal"].includes(incoming.kind) &&
+            ["payment", "withdrawal"].includes(existing.kind)
+        );
+
+    if (!compatibleKinds) {
+        return {
+            type: "manual_review",
+            reason: "Different transaction types",
+            difference
+        };
+    }
+
+    if (
+        differentSources &&
+        accountMatches &&
+        referenceMatches
+    ) {
+        return {
+            type: "confirmed_duplicate",
+            reason: "Matching account and transaction reference",
+            difference
+        };
+    }
+
+    if (
+        differentSources &&
+        accountMatches &&
+        merchantMatches
+    ) {
+        return {
+            type: "probable_duplicate",
+            reason: "Matching account, merchant, amount and time",
+            difference,
+            requiresReview: true
+        };
+    }
+
+    if (merchantMatches || referenceMatches) {
+        return {
+            type: "possible_duplicate",
+            reason: "Matching transaction evidence",
+            difference,
+            requiresReview: true
+        };
     }
 
     return {
-      type: "possible_transfer_or_reversal",
-      reason: "Matching amount with opposite directions",
-      difference
+        type: "manual_review",
+        reason: "Matching amount and time only",
+        difference
     };
-  }
+}
 
-  // Keep refunds and original transactions separate.
-  if (
-    incoming.kind === "refund" ||
-    existing.kind === "refund"
-  ) {
-    return {
-      type: "manual_review",
-      reason: "Refund requires reconciliation"
-    };
-  }
+export function suggestCategory(event) {
+    if (
+        !validAmount(event) ||
+        event.status !== "parsed"
+    ) {
+        return null;
+    }
 
-  const compatibleKinds =
-    incoming.kind === existing.kind ||
-    (
-      ["payment", "withdrawal"].includes(incoming.kind) &&
-      ["payment", "withdrawal"].includes(existing.kind)
-    );
+    switch (event.kind) {
+        case "deposit":
+            return event.direction === "incoming"
+                ? "Income"
+                : null;
 
-  if (!compatibleKinds) {
-    return {
-      type: "manual_review",
-      reason: "Different transaction types"
-    };
-  }
+        case "payment":
+        case "withdrawal":
+            return event.direction === "outgoing"
+                ? "Expenses"
+                : null;
 
-  // Strong evidence of the same financial event.
-  if (
-    differentSources &&
-    accountMatches &&
-    referenceMatches
-  ) {
-    return {
-      type: "confirmed_duplicate",
-      reason: "Matching account and transaction reference",
-      difference
-    };
-  }
+        case "travel":
+            return event.direction === "outgoing"
+                ? "Travel"
+                : null;
 
-  // Strong candidate, but not safe to discard automatically.
-  if (
-    differentSources &&
-    accountMatches &&
-    merchantMatches
-  ) {
-    return {
-      type: "probable_duplicate",
-      reason: "Matching account, merchant, amount and time",
-      difference
-    };
-  }
+        case "refund":
+            return event.direction === "incoming"
+                ? "Refund"
+                : null;
 
-  if (merchantMatches || referenceMatches) {
-    return {
-      type: "possible_duplicate",
-      reason: "Matching transaction evidence",
-      difference
-    };
-  }
+        case "transfer":
+        case "topup":
+            return null;
 
-  // Amount and time alone cannot prove duplication.
-  return {
-    type: "manual_review",
-    reason: "Matching amount and time only",
-    difference
-  };
+        default:
+            return null;
+    }
 }
 
 export function reconcileEvent(
-  incoming,
-  existingEvents = [],
-  accountMap = {}
+    incoming,
+    existingEvents = [],
+    accountMap = {}
 ) {
-  const matches = [];
+    const matches = [];
 
-  for (const existing of existingEvents) {
-    const result = compareEvents(
-      incoming,
-      existing,
-      accountMap
+    for (const existing of existingEvents) {
+        const result = compareEvents(
+            incoming,
+            existing,
+            accountMap
+        );
+
+        if (result.type !== "different") {
+            matches.push({
+                eventId: existing.eventId,
+                source: existing.source,
+                ...result
+            });
+        }
+    }
+
+    const response = (
+        action,
+        category = null,
+        selectedMatches = matches
+    ) => ({
+        action,
+        category,
+        event: incoming,
+        matches: selectedMatches
+    });
+
+    if (
+        matches.some(match =>
+            match.type === "event_id_conflict"
+        )
+    ) {
+        return response("review");
+    }
+
+    const exact = matches.filter(match =>
+        match.type === "exact_duplicate"
     );
 
-    if (result.type !== "different") {
-      matches.push({
-        eventId: existing.eventId,
-        source: existing.source,
-        ...result
-      });
+    if (exact.length === 1) {
+        return response(
+            "ignore_retry",
+            null,
+            exact
+        );
     }
-  }
 
-  const conflicts = matches.filter(
-    match => match.type === "event_id_conflict"
-  );
+    if (exact.length > 1) {
+        return response("review");
+    }
 
-  if (conflicts.length) {
-    return {
-      action: "review",
-      event: incoming,
-      matches
-    };
-  }
+    if (
+        !validAmount(incoming) ||
+        !incoming.eventId ||
+        transactionTime(incoming) === null ||
+        incoming.currency !== "KRW"
+    ) {
+        return response("review");
+    }
 
-  const exact = matches.filter(
-    match => match.type === "exact_duplicate"
-  );
+    const transfers = matches.filter(match =>
+        [
+            "possible_internal_transfer",
+            "possible_topup"
+        ].includes(match.type)
+    );
 
-  if (exact.length === 1) {
-    return {
-      action: "ignore_retry",
-      event: incoming,
-      matches: exact
-    };
-  }
+    if (
+        transfers.length === 1 &&
+        matches.length === 1
+    ) {
+        return response(
+            "review_transfer",
+            "Transfer",
+            transfers
+        );
+    }
 
-  if (
-    incoming.status !== "parsed" ||
-    !validAmount(incoming) ||
-    !incoming.eventId ||
-    !incoming.accountId ||
-    transactionTime(incoming) === null
-  ) {
-    return {
-      action: "review",
-      event: incoming,
-      matches
-    };
-  }
+    const refunds = matches.filter(match =>
+        match.type === "possible_refund"
+    );
 
-  const confirmed = matches.filter(
-    match => match.type === "confirmed_duplicate"
-  );
+    if (
+        refunds.length === 1 &&
+        matches.length === 1
+    ) {
+        return response(
+            "review_refund",
+            incoming.kind === "refund"
+                ? "Refund"
+                : null,
+            refunds
+        );
+    }
 
-  if (confirmed.length === 1 && matches.length === 1) {
-    return {
-      action: "link_duplicate",
-      event: incoming,
-      matches: confirmed
-    };
-  }
+    if (
+        incoming.status !== "parsed" ||
+        !incoming.accountId ||
+        !KNOWN_DIRECTIONS.includes(incoming.direction)
+    ) {
+        return response("review");
+    }
 
-  if (matches.length > 0) {
-    return {
-      action: "review",
-      event: incoming,
-      matches
-    };
-  }
+    const confirmed = matches.filter(match =>
+        match.type === "confirmed_duplicate"
+    );
 
-  return {
-    action: "new_transaction",
-    event: incoming,
-    matches: []
-  };
+    if (
+        confirmed.length === 1 &&
+        matches.length === 1
+    ) {
+        return response(
+            "link_duplicate",
+            null,
+            confirmed
+        );
+    }
+
+    if (matches.length > 0) {
+        return response("review");
+    }
+
+    const category = suggestCategory(incoming);
+
+    if (!category) {
+        return response("review");
+    }
+
+    return response(
+        "new_transaction",
+        category,
+        []
+    );
 }

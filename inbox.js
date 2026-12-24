@@ -1,4 +1,4 @@
-
+﻿
 const inboxField = id => document.getElementById(id);
 const phoneDialog = inboxField("phoneInbox");
 const statusLine = inboxField("inboxStatus");
@@ -239,93 +239,158 @@ function inboxSameEvent(first, second) {
     );
 }
 
+function inboxReconciliation(item) {
+    if (
+        item.schemaVersion !== 2 ||
+        !window.BPReconciliation
+    ) {
+        return null;
+    }
+
+    const state = getReconciliation();
+    const evidence = new Map();
+
+    for (const row of data) {
+        if (row.metadata?.eventId) {
+            evidence.set(row.metadata.eventId, {
+                metadata: row.metadata,
+                row
+            });
+        }
+    }
+
+    for (const entry of state.events) {
+        if (entry.decision === "rejected") continue;
+
+        const row = data.find(
+            row => row.id === entry.transactionId
+        );
+
+        if (!row || !entry.metadata?.eventId) continue;
+
+        evidence.set(entry.metadata.eventId, {
+            metadata: entry.metadata,
+            row
+        });
+    }
+
+    const result = window.BPReconciliation.reconcileEvent(
+        item,
+        Array.from(evidence.values()).map(
+            entry => entry.metadata
+        ),
+        state.accounts
+    );
+
+    const matches = result.matches
+        .map(match => ({
+            ...match,
+            row: evidence.get(match.eventId)?.row
+        }))
+        .filter(match => match.row);
+
+    return {
+        ...result,
+        matches
+    };
+}
+
 function inboxDuplicateCandidates(item) {
     if (!inboxValidAmount(item.amount)) {
         return [];
     }
 
-    return data.filter(row => {
-        if (row.id === item.id) {
-            return false;
+    const result = inboxReconciliation(item);
+
+    if (result) {
+        const rows = new Map();
+
+        for (const match of result.matches) {
+            rows.set(match.row.id, match.row);
         }
 
-        const previous = row.metadata;
-
-        if (
-            item.schemaVersion === 2 &&
-            previous?.schemaVersion === 2
-        ) {
+        for (const row of data) {
             if (
-                item.eventId &&
-                item.eventId === previous.eventId
+                !row.metadata &&
+                row.id !== item.id &&
+                row.amount === item.amount &&
+                row.date === item.date
             ) {
-                return true;
-            }
-
-            if (
-                item.amount !== previous.amount ||
-                item.currency !== previous.currency
-            ) {
-                return false;
-            }
-
-            const firstTime = inboxEventTime(item);
-            const secondTime = inboxEventTime(previous);
-
-            if (
-                firstTime !== null &&
-                secondTime !== null
-            ) {
-                return Math.abs(
-                    firstTime - secondTime
-                ) <= DUPLICATE_WINDOW_MS;
+                rows.set(row.id, row);
             }
         }
 
-        return (
-            row.amount === item.amount &&
-            row.date === item.date
-        );
-    });
+        return Array.from(rows.values());
+    }
+
+    return data.filter(row =>
+        row.id !== item.id &&
+        row.amount === item.amount &&
+        row.date === item.date
+    );
 }
 
 function inboxDescribeMatch(item, row) {
-    const previous = row.metadata;
+    const result = inboxReconciliation(item);
 
-    if (
-        item.eventId &&
-        item.eventId === previous?.eventId
-    ) {
-        return "Repeated or conflicting event ID";
+    const matches = result?.matches.filter(
+        match => match.row.id === row.id
+    ) || [];
+
+    if (matches.length) {
+        return [...new Set(
+            matches.map(match => match.reason)
+        )].join("; ");
     }
 
-    if (
-        previous &&
-        item.direction !== "unknown" &&
-        previous.direction !== "unknown" &&
-        item.direction !== previous.direction
-    ) {
-        return "Possible refund, reversal or transfer";
+    return "Matching amount and date. Manual review required.";
+}
+
+function inboxReconciliationHint(item) {
+    const result = inboxReconciliation(item);
+
+    if (!result) return;
+
+    const descriptions = {
+        review_transfer:
+            "Possible own-account transfer. Confirm both accounts.",
+
+        review_refund:
+            "Possible refund. Verify the original purchase.",
+
+        link_duplicate:
+            "Strong duplicate evidence. Confirm before linking.",
+
+        ignore_retry:
+            "Previously processed notification.",
+
+        review:
+            "Manual reconciliation required.",
+
+        new_transaction:
+            "No matching recorded notification."
+    };
+
+    statusLine.textContent +=
+        " | " +
+        (
+            descriptions[result.action] ||
+            "Review transaction."
+        );
+
+    if (result.category) {
+        const selector = inboxField("inboxCategory");
+
+        const available = Array.from(
+            selector.options
+        ).some(option =>
+            option.value === result.category
+        );
+
+        if (available) {
+            selector.value = result.category;
+        }
     }
-
-    const currentName = inboxNormalizeName(
-        item.counterparty || item.merchant
-    );
-
-    const previousName = inboxNormalizeName(
-        previous?.counterparty ||
-        previous?.merchant ||
-        row.name
-    );
-
-    if (
-        currentName &&
-        currentName === previousName
-    ) {
-        return "Matching counterparty and amount";
-    }
-
-    return "Matching amount and transaction time or date";
 }
 
 function inboxFormatTime(value) {
@@ -452,6 +517,27 @@ async function loadCapture() {
             currentCurrency !== "₩" ||
             activeProfile !== profile
         ) return;
+
+        if (item.schemaVersion === 2) {
+            const journal = inboxJournalMatch(item);
+
+            if (journal) {
+                if (inboxJournalConflict(item)) {
+                    pending.push(item);
+                    continue;
+                }
+
+                if (await inboxDecisionSaved(item)) {
+                    if (activeProfile !== profile) return;
+
+                    await inboxRequest("ack", item.id);
+                } else {
+                    pending.push(item);
+                }
+
+                continue;
+            }
+        }
 
         const existing = data.find(
             row => row.id === item.id
@@ -614,7 +700,7 @@ async function loadCapture() {
 
     if (candidates.length) {
         statusLine.textContent +=
-            " | Possible duplicates: " +
+            " | Related transactions: " +
             candidates.length;
 
         for (const row of candidates.slice(0, 3)) {
@@ -641,6 +727,7 @@ async function loadCapture() {
             " | Original amount missing or invalid. Check the bank statement.";
     }
 
+    inboxReconciliationHint(capture);
     inboxShowDetails(capture);
 
     if (typeof required === "boolean") {
@@ -704,6 +791,376 @@ inboxField("connectInbox").onsubmit = event => {
 // SAVE TRANSACTION
 // ==================================================
 
+function inboxJournalMatch(item) {
+    if (item.schemaVersion !== 2) return null;
+
+    return findJournalEvent(item.eventId);
+}
+
+function inboxJournalConflict(item) {
+    const entry = inboxJournalMatch(item);
+
+    return Boolean(
+        entry &&
+        !inboxSameEvent(item, entry.metadata)
+    );
+}
+
+function inboxMatchingAccount(item, row) {
+    if (!row.metadata) return false;
+
+    return sameMappedAccount(
+        item,
+        row.metadata
+    );
+}
+
+function inboxLinkCandidates(item) {
+    const result = inboxReconciliation(item);
+
+    if (!result) {
+        return inboxDuplicateCandidates(item).filter(
+            row => !row.metadata
+        );
+    }
+
+    const allowedTypes = [
+        "exact_duplicate",
+        "confirmed_duplicate",
+        "probable_duplicate",
+        "possible_duplicate"
+    ];
+
+    const candidates = new Map();
+
+    for (const match of result.matches) {
+        if (!allowedTypes.includes(match.type)) {
+            continue;
+        }
+
+        if (match.row.amount !== item.amount) {
+            continue;
+        }
+
+        if (
+            match.row.metadata?.direction &&
+            match.row.metadata.direction !== item.direction
+        ) {
+            continue;
+        }
+
+        candidates.set(match.row.id, match.row);
+    }
+
+    return Array.from(candidates.values());
+}
+
+function inboxChooseDuplicate(item) {
+    const candidates = inboxLinkCandidates(item);
+
+    if (!candidates.length) {
+        return { action: "new" };
+    }
+
+    const options = candidates.map((row, index) => {
+        const account = inboxMatchingAccount(item, row)
+            ? "Mapped account matches"
+            : "Account not confirmed";
+
+        return (
+            (index + 1) + ". " +
+            row.name + " | KRW " +
+            row.amount.toLocaleString("en-US") +
+            " | " + row.date +
+            " | " + account
+        );
+    });
+
+    const answer = prompt(
+        "Possible duplicate notifications:\n\n" +
+        options.join("\n") +
+        "\n\nEnter a transaction number to link." +
+        "\nEnter 0 to record a separate transaction." +
+        "\nCancel to leave the notification pending."
+    );
+
+    if (answer === null) {
+        return { action: "cancel" };
+    }
+
+    if (answer.trim() === "0") {
+        return { action: "new" };
+    }
+
+    if (!/^[1-9]\d*$/.test(answer.trim())) {
+        return { action: "cancel" };
+    }
+
+    const index = Number(answer) - 1;
+
+    if (!candidates[index]) {
+        return { action: "cancel" };
+    }
+
+    return {
+        action: "duplicate",
+        row: candidates[index]
+    };
+}
+
+async function inboxDecisionSaved(item) {
+    if (item.schemaVersion === 2) {
+        if (typeof cloudJournalSaved === "function") {
+            return await cloudJournalSaved(item.eventId);
+        }
+    }
+
+    if (typeof cloudSaved === "function") {
+        return await cloudSaved();
+    }
+
+    return Boolean(activeProfile);
+}
+
+function inboxTransferAlreadySettled(row) {
+    const entries = journalEventsForTransaction(row.id);
+
+    const evidence = [
+        row.metadata,
+        ...entries.map(entry => entry.metadata)
+    ].filter(Boolean);
+
+    const incoming = evidence.some(
+        event => event.direction === "incoming"
+    );
+
+    const outgoing = evidence.some(
+        event => event.direction === "outgoing"
+    );
+
+    return incoming && outgoing;
+}
+
+function inboxChooseSettlement(item) {
+    const result = inboxReconciliation(item);
+
+    const conflict = result?.matches.some(
+        match => match.type === "event_id_conflict"
+    );
+
+    if (conflict) {
+        statusLine.textContent =
+            "Conflicting event ID. Notification retained.";
+
+        return { action: "cancel" };
+    }
+
+    const duplicates = inboxLinkCandidates(item);
+
+    if (duplicates.length) {
+        const choice = inboxChooseDuplicate(item);
+
+        if (choice.action !== "new") {
+            return choice;
+        }
+    }
+
+    return (
+        inboxChooseRefund(item) ||
+        inboxChooseTransfer(item) ||
+        { action: "new" }
+    );
+}
+
+function inboxChooseTransfer(item) {
+    const result = inboxReconciliation(item);
+
+    if (!result) return null;
+
+    const candidates = new Map();
+
+    for (const match of result.matches) {
+        if (![
+            "possible_internal_transfer",
+            "possible_topup"
+        ].includes(match.type)) {
+            continue;
+        }
+
+        if (match.row.amount !== item.amount) {
+            continue;
+        }
+
+        if (inboxTransferAlreadySettled(match.row)) {
+            continue;
+        }
+
+        candidates.set(match.row.id, match.row);
+    }
+
+    const rows = Array.from(candidates.values());
+
+    if (!rows.length) return null;
+
+    const options = rows.map((row, index) =>
+        (index + 1) + ". " +
+        row.name + " | KRW " +
+        row.amount.toLocaleString("en-US") +
+        " | " + row.date +
+        " | " + row.source
+    );
+
+    const answer = prompt(
+        "Possible internal transfer:\n\n" +
+        options.join("\n") +
+        "\n\nEnter a transaction number to link." +
+        "\nEnter 0 to review as a separate transaction." +
+        "\nCancel to leave pending."
+    );
+
+    if (answer === null) {
+        return { action: "cancel" };
+    }
+
+    if (answer.trim() === "0") {
+        return null;
+    }
+
+    if (!/^[1-9]\d*$/.test(answer.trim())) {
+        return { action: "cancel" };
+    }
+
+    const row = rows[Number(answer) - 1];
+
+    if (!row) {
+        return { action: "cancel" };
+    }
+
+    if (!confirm(
+        "Confirm that both accounts belong to you " +
+        "and this is the same internal transfer.\n\n" +
+        "The original transaction will be excluded " +
+        "from income and expenses."
+    )) {
+        return { action: "cancel" };
+    }
+
+    return {
+        action: "transfer",
+        row
+    };
+}
+
+function inboxRefundedAmount(transactionId) {
+    const state = getReconciliation();
+
+    return state.events
+        .filter(entry =>
+            entry.decision === "refund" &&
+            entry.note === "Refund of " + transactionId
+        )
+        .reduce((total, entry) => {
+            const row = data.find(
+                row => row.id === entry.transactionId
+            );
+
+            return total + (row?.amount || 0);
+        }, 0);
+}
+
+function inboxChooseRefund(item) {
+    if (
+        item.kind !== "refund" ||
+        item.direction !== "incoming"
+    ) {
+        return null;
+    }
+
+    const result = inboxReconciliation(item);
+
+    if (!result) return null;
+
+    const candidates = new Map();
+
+    for (const match of result.matches) {
+        if (match.type !== "possible_refund") {
+            continue;
+        }
+
+        const row = match.row;
+
+        if (!["Expenses", "Bills", "Travel"].includes(
+            row.category
+        )) {
+            continue;
+        }
+
+        const refunded = inboxRefundedAmount(row.id);
+        const remaining = row.amount - refunded;
+
+        if (remaining >= item.amount) {
+            candidates.set(row.id, {
+                row,
+                remaining
+            });
+        }
+    }
+
+    const options = Array.from(candidates.values());
+
+    if (!options.length) {
+        statusLine.textContent =
+            "No eligible original purchase found. " +
+            "Verify the refund manually.";
+
+        return { action: "cancel" };
+    }
+
+    const descriptions = options.map((entry, index) =>
+        (index + 1) + ". " +
+        entry.row.name +
+        " | Original: KRW " +
+        entry.row.amount.toLocaleString("en-US") +
+        " | Refundable: KRW " +
+        entry.remaining.toLocaleString("en-US") +
+        " | " + entry.row.date
+    );
+
+    const answer = prompt(
+        "Select the original purchase:\n\n" +
+        descriptions.join("\n") +
+        "\n\nEnter the purchase number." +
+        "\nCancel to leave the refund pending."
+    );
+
+    if (
+        answer === null ||
+        !/^[1-9]\d*$/.test(answer.trim())
+    ) {
+        return { action: "cancel" };
+    }
+
+    const selected = options[Number(answer) - 1];
+
+    if (!selected) {
+        return { action: "cancel" };
+    }
+
+    if (!confirm(
+        "Record a refund of KRW " +
+        item.amount.toLocaleString("en-US") +
+        " against " + selected.row.name + "?"
+    )) {
+        return { action: "cancel" };
+    }
+
+    return {
+        action: "refund",
+        row: selected.row,
+        remaining: selected.remaining
+    };
+}
+
 async function finishCapture(add) {
     if (
         !capture ||
@@ -714,110 +1171,220 @@ async function finishCapture(add) {
     const item = capture;
     const profile = activeProfile;
     const id = item.id;
+    const isBP2 = item.schemaVersion === 2;
 
-    if (add && !data.some(row => row.id === id)) {
-        const amount = Number(
-            inboxField("inboxAmount").value
-        );
+    if (isBP2 && inboxJournalConflict(item)) {
+        statusLine.textContent =
+            "Conflicting notification identity. " +
+            "The alert has been retained.";
+        return;
+    }
 
-        if (!inboxValidAmount(amount)) {
+    const journal = isBP2
+        ? inboxJournalMatch(item)
+        : null;
+
+    if (journal) {
+        if (!(await inboxDecisionSaved(item))) {
             statusLine.textContent =
-                "Enter a valid positive KRW amount.";
-            return;
-        }
-
-        if (
-            item.schemaVersion === 2 &&
-            !inboxValidAmount(item.amount)
-        ) {
-            statusLine.textContent =
-                "Original notification amount is invalid. This alert cannot yet be saved with verified metadata.";
-            return;
-        }
-
-        const candidates =
-            inboxDuplicateCandidates(item);
-
-        const conflictingId = candidates.some(row =>
-            item.eventId &&
-            item.eventId === row.metadata?.eventId &&
-            !inboxSameEvent(item, row.metadata)
-        );
-
-        if (conflictingId) {
-            statusLine.textContent =
-                "Conflicting event ID. Do not save until the original transaction has been checked.";
-            return;
-        }
-
-        if (
-            candidates.length &&
-            !confirm(
-                "Possible duplicate detected. " +
-                "Have you confirmed this is a separate transaction?"
-            )
-        ) {
-            return;
-        }
-
-        let row;
-
-        try {
-            row = validateTransaction({
-                id,
-
-                source: item.source,
-
-                name: inboxField("inboxName")
-                    .value.trim(),
-
-                amount,
-
-                date: inboxField("inboxDate").value,
-
-                category:
-                    inboxField("inboxCategory").value,
-
-                metadata:
-                    item.schemaVersion === 2
-                        ? item
-                        : undefined
-            });
-
-        } catch {
-            statusLine.textContent =
-                "Invalid transaction or metadata. Review the captured information.";
-            return;
-        }
-
-        data.push(row);
-
-        if (await save() === false) {
-            if (activeProfile === profile) {
-                data = data.filter(
-                    transaction => transaction.id !== id
-                );
-            }
-
-            statusLine.textContent =
-                "Save failed. Transaction remains in the inbox.";
-
+                "Notification decision is not synchronized.";
             return;
         }
 
         if (activeProfile !== profile) return;
 
-        render();
+        await inboxRequest("ack", id);
+
+        capture = null;
+
+        await loadCapture();
+
+        return;
     }
 
-    if (
-        add &&
-        typeof cloudSaved === "function" &&
-        !await cloudSaved()
-    ) {
-        statusLine.textContent =
-            "Saved locally. Sync in Profile before clearing this alert.";
+    const previousData = [...data];
 
+    const previousReconciliation = JSON.parse(
+        JSON.stringify(getReconciliation())
+    );
+
+    let decision = "rejected";
+    let transactionId = null;
+    let note = null;
+
+    try {
+        if (add) {
+            const amount = Number(
+                inboxField("inboxAmount").value
+            );
+
+            if (!inboxValidAmount(amount)) {
+                statusLine.textContent =
+                    "Enter a valid positive KRW amount.";
+                return;
+            }
+
+            const existing = data.find(
+                row => row.id === id ||
+                    inboxSameEvent(item, row.metadata)
+            );
+
+            const conflict = isBP2 && data.some(
+                row =>
+                    row.metadata?.eventId === item.eventId &&
+                    !inboxSameEvent(item, row.metadata)
+            );
+
+            if (conflict) {
+                statusLine.textContent =
+                    "Conflicting event ID. Alert retained.";
+                return;
+            }
+
+            const choice = existing
+                ? {
+                    action: "duplicate",
+                    row: existing
+                }
+                : inboxChooseSettlement(item);
+
+            if (choice.action === "cancel") {
+                return;
+            }
+
+            if (choice.action === "refund") {
+                if (
+                    amount !== item.amount ||
+                    amount > choice.remaining
+                ) {
+                    throw Error(
+                        "Refund amount does not match verified evidence."
+                    );
+                }
+
+                const row = validateTransaction({
+                    id,
+                    source: item.source,
+                    name: "Refund: " +
+                        choice.row.name.slice(0, 140),
+                    amount,
+                    date: inboxField("inboxDate").value,
+                    category: "Refund",
+                    metadata: item
+                });
+
+                data.push(row);
+
+                transactionId = row.id;
+                decision = "refund";
+                note = "Refund of " + choice.row.id;
+
+            } else if (choice.action === "transfer") {
+                const updated = validateTransaction({
+                    ...choice.row,
+                    category: "Transfer"
+                });
+
+                data = data.map(row =>
+                    row.id === updated.id
+                        ? updated
+                        : row
+                );
+
+                transactionId = updated.id;
+                decision = "transfer";
+                note = "User confirmed both sides of an internal transfer.";
+
+            } else if (choice.action === "duplicate") {
+                if (
+                    !confirm(
+                        "Link this notification to " +
+                        choice.row.name +
+                        " without adding another transaction?"
+                    )
+                ) {
+                    return;
+                }
+
+                decision = "duplicate";
+                transactionId = choice.row.id;
+
+                note =
+                    "User confirmed duplicate notification.";
+
+            } else {
+                const category =
+                    inboxField("inboxCategory").value;
+
+                const row = validateTransaction({
+                    id,
+                    source: item.source,
+                    name: inboxField("inboxName")
+                        .value.trim(),
+                    amount,
+                    date: inboxField("inboxDate").value,
+                    category,
+                    metadata: isBP2
+                        ? item
+                        : undefined
+                });
+
+                data.push(row);
+
+                transactionId = row.id;
+
+                decision = category === "Transfer"
+                    ? "transfer"
+                    : category === "Refund"
+                        ? "refund"
+                        : "recorded";
+
+                if (item.amount !== amount) {
+                    note =
+                        "Ledger amount manually corrected.";
+                }
+            }
+
+        } else {
+            note = "Notification rejected by user.";
+        }
+
+        if (isBP2) {
+            recordJournalEvent(
+                item,
+                decision,
+                transactionId,
+                note
+            );
+        }
+
+        if (await save() === false) {
+            throw Error("Save failed");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            data = previousData;
+
+            profile.reconciliation =
+                previousReconciliation;
+
+            statusLine.textContent =
+                "Could not save notification decision: " +
+                error.message;
+        }
+
+        return;
+    }
+
+    if (activeProfile !== profile) return;
+
+    render();
+
+    if (!(await inboxDecisionSaved(item))) {
+        statusLine.textContent =
+            "Decision saved locally. Sync in Profile " +
+            "before clearing this notification.";
         return;
     }
 
@@ -832,10 +1399,6 @@ async function finishCapture(add) {
 
     await loadCapture();
 }
-
-// ==================================================
-// REVIEW ACTIONS
-// ==================================================
 
 reviewForm.onsubmit = event => {
     event.preventDefault();
@@ -853,3 +1416,9 @@ inboxField("skipCapture").onclick = () => {
         runInbox(() => finishCapture(false));
     }
 };
+
+
+
+
+
+
