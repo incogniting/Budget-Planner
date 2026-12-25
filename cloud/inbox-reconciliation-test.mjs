@@ -206,13 +206,13 @@ test("Invalid amount excluded", () => {
     );
 });
 
-test("Missing timestamp uses date fallback", () => {
+test("Missing timestamp prevents metadata-based matching", () => {
     assert.equal(
         inboxDuplicateCandidates({
             ...card,
             occurredAt: null
         }).length,
-        1
+        0
     );
 });
 
@@ -243,6 +243,7 @@ test("Empty ledger produces no matches", () => {
 console.log(
     "\nAll 14 inbox reconciliation tests passed."
 );
+
 
 
 
