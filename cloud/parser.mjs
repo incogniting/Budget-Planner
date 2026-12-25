@@ -1,4 +1,3 @@
-﻿
 const SOURCE_ALIASES = {
     "sol global": "SOL Global",
     "신한 sol": "SOL Global",
@@ -33,7 +32,7 @@ function normalizeText(value) {
 function normalizeSource(value) {
     const key = normalizeText(value).toLowerCase();
 
-    return SOURCE_ALIASES[key] || "Unknown";
+    return Object.hasOwn(SOURCE_ALIASES, key) ? SOURCE_ALIASES[key] : "Unknown";
 }
 
 function detectType(text) {
@@ -62,16 +61,17 @@ function detectType(text) {
     }
 
     if (
+        /승차|하차|교통요금|transit fare|bus fare/i.test(text)
+    ) {
+        return "travel";
+    }
+
+    if (
         /승인|결제|approval|approved|payment|purchase/i.test(text)
     ) {
         return "payment";
     }
 
-    if (
-        /승차|하차|교통요금|transit fare|bus fare/i.test(text)
-    ) {
-        return "travel";
-    }
 
     if (
         /이체|송금|transfer|remittance/i.test(text)
@@ -107,66 +107,24 @@ function detectDirection(kind, text) {
 }
 
 function extractAmount(text, source) {
-    const numberPattern =
-        "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)";
-
-    const balancePattern = new RegExp(
-        "(?:잔액|잔고|누적|한도|balance|available|total spending)" +
-        "[ \\t:：]*(?:KRW[ \\t]*)?" +
-        numberPattern +
-        "(?![0-9,.])[ \\t]*(?:원|KRW)?",
-        "gi"
-    );
-
-    const cleaned = text.replace(balancePattern, " ");
-
+    const number = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)";
+    const foreign = /\b(?:USD|EUR|JPY|CNY|GBP|AUD|CAD|HKD|SGD|THB|VND|NPR|INR)\b|[$€¥£]|달러|엔화|유로/i.test(text);
+    if (foreign) return { amount: null, ambiguous: false, foreign: true };
+    const balance = new RegExp("(?:잔액|잔고|누적|한도|balance|available|total spending)[ \\t:：]*(?:KRW[ \\t]*|₩[ \\t]*)?" + number + "(?![0-9,.])[ \\t]*(?:원|KRW)?", "gi");
+    const cleaned = text.replace(balance, " ");
     const values = [];
-
-    function add(value) {
-        const number = Number(value.replaceAll(",", ""));
-
-        if (
-            Number.isSafeInteger(number) &&
-            number > 0 &&
-            number <= 999999999999
-        ) {
-            values.push(number);
-        }
-    }
-
-    const currencyPattern = new RegExp(
-        "(?:KRW[ \\t]*(" + numberPattern +
-        ")(?![0-9,.])|" +
-        "(?<![0-9,.])(" + numberPattern +
-        ")[ \\t]*원)",
-        "gi"
-    );
-
-    for (const match of cleaned.matchAll(currencyPattern)) {
-        add(match[1] || match[2]);
-    }
-
+    const add = value => values.push(Number(value.replaceAll(",", "")));
+    const explicit = new RegExp("(?:\\bKRW[ \\t]*|₩[ \\t]*)(" + number + ")(?![0-9,./:-])|(?<![0-9,./:+-])(" + number + ")[ \\t]*원", "gi");
+    for (const m of cleaned.matchAll(explicit)) add(m[1] || m[2]);
     if (source === "KB") {
-        const kbPattern = new RegExp(
-            "(?:스마트폰출금|스마트폰입금|출금|입금|" +
-            "이체|송금|환불|승인|결제)" +
-            "[ \\t:：]*(" + numberPattern +
-            ")(?![0-9,./:-])",
-            "g"
-        );
-
-        for (const match of cleaned.matchAll(kbPattern)) {
-            add(match[1]);
-        }
+        const bare = new RegExp("(?:스마트폰출금|스마트폰입금|출금|입금|이체|송금|환불|승인|결제)[ \\t:：]*(" + number + ")(?![0-9,./:-])", "g");
+        for (const m of cleaned.matchAll(bare)) add(m[1]);
     }
-
     const unique = [...new Set(values)];
-
-    return {
-        amount: unique.length === 1 ? unique[0] : null,
-        ambiguous: unique.length > 1
-    };
+    const invalid = unique.some(v => !Number.isSafeInteger(v) || v <= 0 || v > 999999999999);
+    return { amount: !invalid && unique.length === 1 ? unique[0] : null, ambiguous: unique.length > 1, foreign: false };
 }
+
 function makeKoreanTimestamp(
     year,
     month,
@@ -266,7 +224,9 @@ function maskAccount(value) {
     if (masked) {
         if (digits.length < 3) return null;
 
-        return cleaned.slice(0, 80);
+        const normalized = cleaned.replace(/[xX]/g, "*");
+        if (digits.length > 10 || (normalized.match(/[*•●]/g) || []).length < 2) return null;
+        return normalized.slice(0, 80);
     }
 
     if (digits.length < 4) return null;
@@ -286,15 +246,8 @@ function extractAccount(text) {
         /[0-9*•●xX-]{4,30}/g
     ) || [];
 
-    for (const candidate of masked) {
-        if (/[*•●xX]/.test(candidate)) {
-            const account = maskAccount(candidate);
-
-            if (account) return account;
-        }
-    }
-
-    return null;
+    const accounts = [...new Set(masked.filter(candidate => /[*•●xX]/.test(candidate)).map(maskAccount).filter(Boolean))];
+    return accounts.length === 1 ? accounts[0] : null;
 }
 
 function cleanParty(value) {
@@ -400,9 +353,7 @@ function extractParties(text, source, kind) {
         sender,
         recipient,
         counterparty,
-        merchant: ["payment", "refund", "travel"].includes(kind)
-            ? merchant || fallback
-            : merchant
+        merchant
     };
 }
 
@@ -441,7 +392,7 @@ export function parseNotification({
     const kind = detectType(body);
     const direction = detectDirection(kind, body);
 
-    const { amount, ambiguous } = extractAmount(body, bank);
+    const { amount, ambiguous, foreign } = extractAmount(body, bank);
 
     const {
         occurredAt,
@@ -461,6 +412,8 @@ export function parseNotification({
     if (bank === "Unknown") {
         reviewReasons.push("unknown_source");
     }
+
+    if (foreign) reviewReasons.push("unsupported_currency");
 
     if (amount === null) {
         reviewReasons.push(
@@ -542,4 +495,3 @@ export function parseNotification({
         reviewReasons
     };
 }
-
