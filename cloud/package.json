@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "npm run test:bp2 && npm run test:metadata && npm run test:reconciliation && npm run test:sender && npm run test:kb",
+    "test": "npm run test:bp2 && npm run test:metadata && npm run test:reconciliation && npm run test:sender && npm run test:kb && npm run test:auto && npm run test:accounts",
     "test:bp2": "node bp2-test.mjs",
     "test:metadata": "node metadata-test.mjs",
     "test:reconciliation": "node inbox-reconciliation-test.mjs",
@@ -18,7 +18,9 @@
     "check:sync": "node sync-check.cjs",
     "sender": "npm run build && node generate-sender.cjs",
     "dev": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "test:auto": "node automatic-recording-test.mjs && node automatic-saving-test.mjs && node automatic-duplicate-test.mjs",
+    "test:accounts": "node account-mapping-test.mjs && node profile-account-test.mjs"
   },
   "devDependencies": {
     "miniflare": "5.20261217.1",

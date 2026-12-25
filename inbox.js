@@ -1,4 +1,4 @@
-
+﻿
 const inboxField = id => document.getElementById(id);
 const phoneDialog = inboxField("phoneInbox");
 const statusLine = inboxField("inboxStatus");
@@ -447,6 +447,267 @@ function inboxShowDetails(item) {
         " | " + details.join(" | ");
 }
 
+function inboxAutomaticCategory(item) {
+    if (
+        item.schemaVersion !== 2 ||
+        item.encrypted !== true ||
+        item.status !== "parsed" ||
+        item.currency !== "KRW" ||
+        !inboxValidAmount(item.amount) ||
+        !item.accountId ||
+        !item.eventId ||
+        !item.date ||
+        inboxEventTime(item) === null ||
+        item.rentCandidate ||
+        item.reviewReasons?.length
+    ) {
+        return null;
+    }
+
+    if (!(item.merchant || item.counterparty)) {
+        return null;
+    }
+
+    if (
+        item.kind === "payment" &&
+        item.direction === "outgoing"
+    ) {
+        return "Expenses";
+    }
+
+    if (
+        item.kind === "travel" &&
+        item.direction === "outgoing"
+    ) {
+        return "Travel";
+    }
+
+    return null;
+}
+
+function inboxCanAutoRecord(item, pending = []) {
+    if (!inboxAutomaticCategory(item)) {
+        return false;
+    }
+
+    if (
+        inboxJournalMatch(item) ||
+        inboxJournalConflict(item)
+    ) {
+        return false;
+    }
+
+    if (data.some(row => row.id === item.id)) {
+        return false;
+    }
+
+    const result = inboxReconciliation(item);
+
+    if (
+        !result ||
+        result.action !== "new_transaction" ||
+        result.matches.length
+    ) {
+        return false;
+    }
+
+    if (inboxDuplicateCandidates(item).length) {
+        return false;
+    }
+
+    const overlapping = pending.some(other => {
+        if (other === item) return false;
+
+        if (
+            other.eventId &&
+            other.eventId === item.eventId
+        ) {
+            return true;
+        }
+
+        if (other.amount !== item.amount) {
+            return false;
+        }
+
+        const first = inboxEventTime(item);
+        const second = inboxEventTime(other);
+
+        if (first === null || second === null) {
+            return other.date === item.date;
+        }
+
+        return Math.abs(first - second) <= 300000;
+    });
+
+    return !overlapping;
+}
+
+async function inboxAutoLinkDuplicate(item, profile) {
+    if (
+        activeProfile !== profile ||
+        !getSession() ||
+        currentCurrency !== "₩" ||
+        item.schemaVersion !== 2 ||
+        item.encrypted !== true ||
+        item.status !== "parsed" ||
+        item.reviewReasons?.length ||
+        !inboxValidAmount(item.amount) ||
+        inboxJournalMatch(item) ||
+        typeof cloudJournalSaved !== "function"
+    ) {
+        return false;
+    }
+
+    const result = inboxReconciliation(item);
+
+    if (
+        !result ||
+        result.action !== "link_duplicate" ||
+        result.matches.length !== 1
+    ) {
+        return false;
+    }
+
+    const match = result.matches[0];
+    const row = match.row;
+
+    if (
+        match.type !== "confirmed_duplicate" ||
+        !row ||
+        row.amount !== item.amount ||
+        row.metadata?.direction !== item.direction ||
+        row.metadata?.currency !== item.currency ||
+        !item.reference ||
+        !item.referenceNamespace ||
+        !data.some(entry => entry.id === row.id)
+    ) {
+        return false;
+    }
+
+    const previousReconciliation = JSON.parse(
+        JSON.stringify(getReconciliation())
+    );
+
+    try {
+        recordJournalEvent(
+            item,
+            "duplicate",
+            row.id,
+            "Automatically linked using confirmed transaction evidence."
+        );
+
+        if (await save() === false) {
+            throw Error("Duplicate journal save failed");
+        }
+
+    } catch {
+        if (activeProfile === profile) {
+            profile.reconciliation = previousReconciliation;
+        }
+
+        return false;
+    }
+
+    if (
+        activeProfile !== profile ||
+        !getSession()
+    ) {
+        return false;
+    }
+
+    if (!(await inboxDecisionSaved(item))) {
+        return false;
+    }
+
+    if (
+        activeProfile !== profile ||
+        !getSession() ||
+        currentCurrency !== "₩"
+    ) {
+        return false;
+    }
+
+    await inboxRequest("ack", item.id);
+
+    return true;
+}
+
+async function inboxAutoRecord(item, pending, profile) {
+    if (
+        activeProfile !== profile ||
+        !getSession() ||
+        currentCurrency !== "₩" ||
+        !inboxCanAutoRecord(item, pending) ||
+        typeof cloudJournalSaved !== "function"
+    ) {
+        return false;
+    }
+
+    const previousData = [...data];
+
+    const previousReconciliation = JSON.parse(
+        JSON.stringify(getReconciliation())
+    );
+
+    try {
+        const row = validateTransaction({
+            id: item.id,
+            source: item.source,
+            name: item.merchant || item.counterparty,
+            amount: item.amount,
+            date: item.date,
+            category: inboxAutomaticCategory(item),
+            metadata: item
+        });
+
+        data.push(row);
+
+        recordJournalEvent(
+            item,
+            "recorded",
+            row.id,
+            "Automatically recorded from verified notification."
+        );
+
+        if (await save() === false) {
+            throw Error("Automatic transaction save failed");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            data = previousData;
+            profile.reconciliation = previousReconciliation;
+        }
+
+        return false;
+    }
+
+    if (
+        activeProfile !== profile ||
+        !getSession()
+    ) {
+        return false;
+    }
+
+    render();
+
+    if (!(await inboxDecisionSaved(item))) {
+        return false;
+    }
+
+    if (
+        activeProfile !== profile ||
+        !getSession() ||
+        currentCurrency !== "₩"
+    ) {
+        return false;
+    }
+
+    await inboxRequest("ack", item.id);
+
+    return true;
+}
+
 async function loadCapture() {
     reviewForm.hidden = true;
     capture = null;
@@ -551,12 +812,24 @@ async function loadCapture() {
         );
 
         if (existing || repeated) {
+            if (item.schemaVersion === 2) {
+                pending.push(item);
+                continue;
+            }
+
             const synced =
-                typeof cloudSaved !== "function" ||
+                typeof cloudSaved === "function" &&
                 await cloudSaved();
 
-            if (synced && activeProfile === profile) {
+            if (
+                synced &&
+                activeProfile === profile &&
+                getSession() &&
+                currentCurrency === "₩"
+            ) {
                 await inboxRequest("ack", item.id);
+            } else {
+                pending.push(item);
             }
 
             continue;
@@ -573,6 +846,38 @@ async function loadCapture() {
             required,
             verified,
             locked
+        );
+    }
+
+    let automaticallyRecorded = 0;
+
+    for (const item of [...pending]) {
+        if (
+            activeProfile !== profile ||
+            !getSession() ||
+            currentCurrency !== "₩"
+        ) {
+            return;
+        }
+
+        if (
+            await inboxAutoLinkDuplicate(item, profile) ||
+            await inboxAutoRecord(item, pending, profile)
+        ) {
+            const index = pending.indexOf(item);
+
+            if (index >= 0) {
+                pending.splice(index, 1);
+            }
+
+            automaticallyRecorded++;
+        }
+    }
+
+    if (automaticallyRecorded > 0) {
+        showToast(
+            automaticallyRecorded +
+            " notification(s) automatically processed."
         );
     }
 
@@ -910,16 +1215,18 @@ function inboxChooseDuplicate(item) {
 
 async function inboxDecisionSaved(item) {
     if (item.schemaVersion === 2) {
-        if (typeof cloudJournalSaved === "function") {
-            return await cloudJournalSaved(item.eventId);
+        if (typeof cloudJournalSaved !== "function") {
+            return false;
         }
+
+        return await cloudJournalSaved(item.eventId);
     }
 
     if (typeof cloudSaved === "function") {
         return await cloudSaved();
     }
 
-    return Boolean(activeProfile);
+    return false;
 }
 
 function inboxTransferAlreadySettled(row) {
@@ -1191,7 +1498,7 @@ async function finishCapture(add) {
             return;
         }
 
-        if (activeProfile !== profile) return;
+        if (activeProfile !== profile || !getSession() || currentCurrency !== "₩") return;
 
         await inboxRequest("ack", id);
 
@@ -1224,6 +1531,18 @@ async function finishCapture(add) {
                 return;
             }
 
+            const conflictingRow = isBP2 && data.some(
+                row => row.id === id &&
+                    !inboxSameEvent(item, row.metadata)
+            );
+
+            if (conflictingRow) {
+                throw Error(
+                    "Transaction ID conflicts with existing evidence. " +
+                    "Notification retained."
+                );
+            }
+
             const existing = data.find(
                 row => row.id === id ||
                     inboxSameEvent(item, row.metadata)
@@ -1246,7 +1565,15 @@ async function finishCapture(add) {
                     action: "duplicate",
                     row: existing
                 }
-                : inboxChooseSettlement(item);
+                : isBP2 && amount !== item.amount
+                    ? (
+                        confirm(
+                            "Record this transaction using the corrected amount?"
+                        )
+                            ? { action: "new" }
+                            : { action: "cancel" }
+                    )
+                    : inboxChooseSettlement(item);
 
             if (
                 isBP2 &&
@@ -1389,7 +1716,7 @@ if (choice.action === "cancel") {
         return;
     }
 
-    if (activeProfile !== profile) return;
+    if (activeProfile !== profile || !getSession() || currentCurrency !== "₩") return;
 
     render();
 
@@ -1401,9 +1728,7 @@ if (choice.action === "cancel") {
     }
 
     if (
-        activeProfile !== profile ||
-        !getSession()
-    ) return;
+        activeProfile !== profile || !getSession() || currentCurrency !== "₩") return;
 
     await inboxRequest("ack", id);
 
@@ -1428,6 +1753,14 @@ inboxField("skipCapture").onclick = () => {
         runInbox(() => finishCapture(false));
     }
 };
+
+
+
+
+
+
+
+
 
 
 

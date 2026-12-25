@@ -1,4 +1,4 @@
-
+﻿
 const accountField = id =>
     document.getElementById(id);
 
@@ -270,6 +270,8 @@ function renderAccountMappings() {
     }
 }
 
+
+
 function collectAccountMapping() {
     const aliases = Array.from(
         accountField("mappingAliases")
@@ -296,7 +298,7 @@ function collectAccountMapping() {
             );
         }
 
-        if (/\d{5,}/.test(alias.accountId)) {
+        if (!isValidMaskedAccountId(alias.accountId)) {
             throw Error(
                 "Use a masked identifier, not a full account number."
             );
@@ -456,3 +458,5 @@ accountDialog.addEventListener(
         }
     }
 );
+
+

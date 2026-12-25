@@ -1,4 +1,4 @@
-
+﻿
 let activeProfile = null;
 let pendingWrites = 0;
 let writes = Promise.resolve();
@@ -131,6 +131,34 @@ function validateJournalEntry(input) {
     };
 }
 
+function isValidMaskedAccountId(value) {
+    if (typeof value !== "string") {
+        return false;
+    }
+
+    const identifier = value.trim();
+
+    if (
+        identifier.length < 4 ||
+        identifier.length > 80
+    ) {
+        return false;
+    }
+
+    if (!/^[0-9*•●-]+$/.test(identifier)) {
+        return false;
+    }
+
+    const digits = identifier.match(/[0-9]/g) || [];
+    const masks = identifier.match(/[*•●]/g) || [];
+
+    return (
+        digits.length >= 3 &&
+        digits.length <= 10 &&
+        masks.length >= 2
+    );
+}
+
 function validateAccountMapping(input) {
     if (!input || typeof input !== "object") {
         throw Error("Invalid account mapping");
@@ -152,11 +180,33 @@ function validateAccountMapping(input) {
         throw Error("Invalid account type");
     }
 
-    if (!Array.isArray(input.aliases)) {
-        throw Error("Invalid account aliases");
+    if (typeof input.owned !== "boolean") {
+        throw Error("Invalid account ownership");
     }
 
+    if (
+        !Array.isArray(input.aliases) ||
+        input.aliases.length === 0
+    ) {
+        throw Error("At least one account alias is required");
+    }
+
+    const supportedSources = [
+        "SOL Global",
+        "Shinhan",
+        "Shinhan Card",
+        "KB",
+        "Hyundai Card",
+        "T-money",
+        "Wallet",
+        "KakaoTalk"
+    ];
+
     const aliases = input.aliases.map(alias => {
+        if (!alias || typeof alias !== "object") {
+            throw Error("Invalid account alias");
+        }
+
         const source = reconciliationText(
             alias.source, 80
         );
@@ -165,8 +215,12 @@ function validateAccountMapping(input) {
             alias.accountId, 80
         );
 
-        if (!source || !accountId) {
-            throw Error("Incomplete account alias");
+        if (!supportedSources.includes(source)) {
+            throw Error("Unsupported notification source");
+        }
+
+        if (!isValidMaskedAccountId(accountId)) {
+            throw Error("Invalid masked account identifier");
         }
 
         return {
@@ -192,7 +246,7 @@ function validateAccountMapping(input) {
         id: input.id,
         name,
         type: input.type,
-        owned: input.owned === true,
+        owned: input.owned,
         aliases
     };
 }
@@ -952,4 +1006,6 @@ function parseBackup(input) {
         }
     };
 }
+
+
 
