@@ -1,4 +1,4 @@
-// The cloud build embeds the pinned TweetNaCl distribution for offline Scriptable use.
+﻿// The cloud build embeds the pinned TweetNaCl distribution for offline Scriptable use.
 const senderLibrary = /*LIBRARY*/null;
 
 function sealAlertV2(text, recipient) {
@@ -143,7 +143,7 @@ const failedPattern =
     /승인거절|결제실패|거래실패|이체실패|출금실패|declined|payment failed|transaction failed/i;
 
 const transactionPattern =
-    /입금|급여|출금|결제|승인|사용금액|환불|취소|이체|송금|충전|교통비|승차|하차|deposit|salary|withdrawal|payment|purchase|refund|transfer|credited|debited|reversal|top.?up|transit/i;
+    /입금|급여|출금|결제|승인|사용금액|환불|취소|이체|송금|충전|교통비|승차|하차|deposit|salary|withdrawal|payment|purchase|approval|approved|refund|transfer|credited|debited|reversal|top.?up|transit/i;
 
 if (
     securityPattern.test(notificationText) ||
@@ -385,5 +385,6 @@ function setupEncryption(required,verified,locked){
         await loadCapture();
     });
 }
+
 
 
