@@ -1,4 +1,4 @@
-// ════════════════════════════════════════════
+﻿// ════════════════════════════════════════════
 //  LANGUAGE SYSTEM  (Priority 1)
 // ════════════════════════════════════════════
 const LANG = {
@@ -406,6 +406,7 @@ const saveSettings = save;
 //  TOAST NOTIFICATIONS
 // ════════════════════════════════════════════
 function showToast(msg,type="success") {
+    if(typeof logNotice==="function" && getSession()) logNotice(msg);
     const c=document.getElementById("toastContainer");
     const t=document.createElement("div");
     t.className=`toast toast-${type}`; t.textContent=msg;
@@ -423,20 +424,208 @@ function csvName(value) {
     return '"' + prefix + name.replace(/"/g, '""') + '"';
 }
 
-function validateTransaction({id, name, amount, category, date, recurring = false, billingDay,source=""}) {
-    if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || id in Object.prototype ||
-        typeof name !== "string" || !name.trim() || name.length > 500 ||
-        !Number.isFinite(amount) || amount <= 0 ||
-        !["Income","Expenses","Bills","Savings","Debt","Travel","Refund","Transfer"].includes(category) ||
-        !(bankNames().includes(source) || source==="SOL Global") ||
-        typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        new Date(date).toISOString().slice(0,10) !== date || typeof recurring !== "boolean") {
-        throw new Error("Invalid transaction");
+
+function validateTransaction({
+    id,
+    name,
+    amount,
+    category,
+    date,
+    recurring = false,
+    billingDay,
+    source = "",
+    metadata
+}) {
+    if (
+        typeof id !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(id) ||
+        id in Object.prototype ||
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.length > 500 ||
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        ![
+            "Income", "Expenses", "Bills",
+            "Savings", "Debt", "Travel",
+            "Refund", "Transfer"
+        ].includes(category) ||
+        !(bankNames().includes(source) ||
+            source === "SOL Global") ||
+        typeof date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        new Date(date).toISOString().slice(0,10) !== date ||
+        typeof recurring !== "boolean"
+    ) {
+        throw Error("Invalid transaction");
     }
-    if (billingDay !== undefined && (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31)) throw new Error();
-    return {id, name, amount, category, date, recurring, billingDay,source};
+
+    if (
+        billingDay !== undefined &&
+        (
+            !Number.isInteger(billingDay) ||
+            billingDay < 1 ||
+            billingDay > 31
+        )
+    ) {
+        throw Error("Invalid billing day");
+    }
+
+    const row = {
+        id,
+        name,
+        amount,
+        category,
+        date,
+        recurring,
+        billingDay,
+        source
+    };
+
+    if (metadata !== undefined) {
+        row.metadata = validateTransactionMetadata(metadata, true);
+    }
+
+    return row;
 }
-function bankNames(){return ["","Shinhan","KB","Hyundai Card","T-money","Wallet","KakaoTalk","Cash","Other"];}
+
+function validateTransactionMetadata(input, allowMissingAmount = false) {
+    if (
+        !input ||
+        typeof input !== "object" ||
+        Array.isArray(input) ||
+        input.schemaVersion !== 2 ||
+        input.currency !== "KRW" ||
+        typeof input.eventId !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(input.eventId)
+    ) {
+        throw Error("Invalid transaction metadata");
+    }
+
+    const optionalText = (value, limit = 200) => {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        if (
+            typeof value !== "string" ||
+            value.length > limit
+        ) {
+            throw Error("Invalid metadata text");
+        }
+
+        return value.trim() || null;
+    };
+
+    const optionalTime = value => {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        if (
+            typeof value !== "string" ||
+            !Number.isFinite(Date.parse(value))
+        ) {
+            throw Error("Invalid metadata timestamp");
+        }
+
+        return new Date(value).toISOString();
+    };
+
+    const enumValue = (value, allowed) => {
+        if (!allowed.includes(value)) {
+            throw Error("Invalid metadata value");
+        }
+
+        return value;
+    };
+
+    const validCapturedAmount =
+        Number.isSafeInteger(input.amount) &&
+        input.amount > 0 &&
+        input.amount <= 999999999999;
+
+    if (
+        !validCapturedAmount &&
+        !(allowMissingAmount && input.amount == null)
+    ) {
+        throw Error("Invalid captured amount");
+    }
+
+    return {
+        schemaVersion: 2,
+        eventId: input.eventId,
+        source: optionalText(input.source, 80),
+        accountId: optionalText(input.accountId, 80),
+        amount: input.amount ?? null,
+        currency: "KRW",
+
+        direction: enumValue(input.direction, [
+            "incoming",
+            "outgoing",
+            "unknown"
+        ]),
+
+        kind: enumValue(input.kind, [
+            "deposit",
+            "withdrawal",
+            "payment",
+            "refund",
+            "transfer",
+            "topup",
+            "travel",
+            "unknown"
+        ]),
+
+        merchant: optionalText(input.merchant),
+        counterparty: optionalText(input.counterparty),
+        fromAccount: optionalText(input.fromAccount, 80),
+        toAccount: optionalText(input.toAccount, 80),
+
+        occurredAt: optionalTime(input.occurredAt),
+        receivedAt: optionalTime(input.receivedAt),
+
+        timePrecision: optionalText(
+            input.timePrecision, 20
+        ),
+
+        reference: optionalText(input.reference, 100),
+        referenceNamespace: optionalText(
+            input.referenceNamespace, 80
+        ),
+
+        status: enumValue(input.status, [
+            "parsed",
+            "review"
+        ]),
+
+        reviewReasons: Array.isArray(input.reviewReasons)
+            ? [...new Set(
+                input.reviewReasons
+                    .filter(reason =>
+                        typeof reason === "string" &&
+                        reason.length <= 100
+                    )
+                    .slice(0, 20)
+            )]
+            : []
+    };
+}
+
+function bankNames() {
+    return [
+        "",
+        "Shinhan",
+        "Shinhan Card",
+        "KB",
+        "Hyundai Card",
+        "T-money",
+        "Wallet",
+        "KakaoTalk",
+        "Cash",
+        "Other"
+    ];
+}
 function bankOf(item){
     const source=item.source ?? (/^[a-f0-9]{64}$/.test(item.id) && (bankNames().includes(item.name) || item.name==="SOL Global") ? item.name : "");
     return source==="SOL Global"?"Shinhan":source;
@@ -455,10 +644,98 @@ function exportCSV() {
     showToast(t("toastExported"));
 }
 function exportJSON() {
-    if (confirm("JSON includes readable financial data, payments and settings. Save it somewhere private?"))
-        downloadFile(JSON.stringify(snapshot(),null,2),"budget-backup.json","application/json");
-    showToast(t("toastExported"));
+    if (!activeProfile) return;
+
+    if (!confirm(
+        "This readable JSON backup includes financial " +
+        "records, account mappings and reconciliation " +
+        "history. Store it somewhere private."
+    )) {
+        return;
+    }
+
+    try {
+        const backup = createBackupV2();
+
+        const date = new Date()
+            .toISOString()
+            .slice(0, 10);
+
+        downloadFile(
+            JSON.stringify(backup, null, 2),
+            "budget-backup-v2-" + date + ".json",
+            "application/json"
+        );
+
+        showToast(t("toastExported"));
+
+    } catch (error) {
+        showToast(
+            "Backup failed: " + error.message,
+            "error"
+        );
+    }
 }
+
+async function restoreBudgetBackup(imported) {
+    if (!activeProfile) {
+        throw Error("No active profile");
+    }
+
+    const profile = activeProfile;
+    const state = parseBackupV2(imported);
+
+    const warning = imported.version === 1
+        ? "\n\nThis older backup does not contain " +
+          "reconciliation history or account mappings."
+        : "";
+
+    if (!confirm(
+        "Replace transactions, payments, settings, " +
+        "account mappings and reconciliation history?" +
+        warning +
+        "\n\nExport your current backup first."
+    )) {
+        return false;
+    }
+
+    const previous = JSON.parse(
+        JSON.stringify(createBackupV2())
+    );
+
+    try {
+        restoreState(state);
+
+        profile.reconciliation =
+            state.reconciliation;
+
+        if (await save() === false) {
+            throw Error("Backup could not be saved");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            restoreState(previous);
+
+            profile.reconciliation =
+                previous.reconciliation;
+        }
+
+        throw error;
+    }
+
+    if (activeProfile !== profile) {
+        return false;
+    }
+
+    render();
+    renderSavingsGoals();
+
+    showToast(t("toastImported"));
+
+    return true;
+}
+
 function downloadFile(content,filename,type) {
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([content],{type}));
@@ -470,7 +747,7 @@ function importData() {
     input.onchange=e=>{
         const file=e.target.files[0]; if (!file) return;
         const reader=new FileReader();
-        reader.onload=ev=>{
+        reader.onload=async ev=>{
             try {
                 let imported;
                 if (file.name.endsWith(".json")) {
@@ -488,10 +765,7 @@ function importData() {
                     });
                 }
                 if (!Array.isArray(imported)) {
-                    const state = parseBackup(imported);
-                    if (!confirm("Replace transactions, payments and settings with this backup?")) return;
-                    restoreState(state);
-                    save(); render(); renderSavingsGoals(); showToast(t("toastImported"));
+                    await restoreBudgetBackup(imported);
                     return;
                 }
                 const ids=new Set(data.map(i=>i.id));
@@ -535,10 +809,73 @@ function addItem() {
 }
 
 function deleteItem(id) { pendingDeleteId=String(id); document.getElementById("deleteModal").classList.add("open"); }
-function confirmDelete() {
-    delete debtPayments[pendingDeleteId];
-    data=data.filter(i=>String(i.id)!==String(pendingDeleteId));
-    pendingDeleteId=null; save(); render(); closeDel(); showToast(t("toastDeleted"),"info");
+async function confirmDelete() {
+    if (pendingDeleteId === null || pendingDeleteId === undefined) {
+        return;
+    }
+
+    const id = String(pendingDeleteId);
+    const profile = activeProfile;
+
+    if (!profile) return;
+
+    const row = data.find(
+        item => String(item.id) === id
+    );
+
+    if (!row) return;
+
+    const linked = getReconciliation().events.some(
+        event =>
+            String(event.transactionId) === id ||
+            event.note === "Refund of " + id
+    );
+
+    if (linked || row.metadata?.eventId) {
+        alert(
+            "This transaction contains linked notification evidence. " +
+            "Deletion is blocked until safe transaction removal is available."
+        );
+
+        return;
+    }
+
+    const previousData = [...data];
+
+    const previousPayments = JSON.parse(
+        JSON.stringify(debtPayments)
+    );
+
+    try {
+        delete debtPayments[id];
+
+        data = data.filter(
+            item => String(item.id) !== id
+        );
+
+        if (await save() === false) {
+            throw Error("Transaction deletion could not be saved.");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            data = previousData;
+            debtPayments = previousPayments;
+            render();
+            alert(error.message);
+        }
+
+        return;
+    }
+
+    if (activeProfile !== profile) return;
+
+    pendingDeleteId = null;
+
+    render();
+    closeDel();
+
+    showToast(t("toastDeleted"), "info");
 }
 function closeDel() { document.getElementById("deleteModal").classList.remove("open"); }
 
@@ -1099,3 +1436,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) hideP
 applyTheme(currentTheme);
 applyLanguage();
 showPublicPage("login");
+
+
