@@ -225,3 +225,183 @@ body.signed-in.light-mode {
 }
 
 #period {font-family:var(--font-head)}
+
+#noticeDialog {margin:auto;width:min(92vw,440px);max-height:82dvh;overflow:auto;border:1px solid var(--border);border-radius:22px;padding:18px;background:var(--surface);color:var(--text);font:16px var(--font-body)}
+#noticeDialog::backdrop {background:#04122199}
+#noticeDialog header {display:flex;justify-content:space-between;align-items:center;gap:8px}
+#noticeDialog h2 {font:700 22px var(--font-head);margin:0}
+#noticeDialog button {background:none;color:inherit;cursor:pointer;font:inherit;border:0;min-height:44px}
+#noticeDialog header button {color:var(--mint);min-width:44px}
+#noticeDialog>header button {font-size:26px}
+#noticeDialog .noticeRow {display:flex;align-items:center;gap:12px;text-align:left;padding:14px 4px;border-top:1px solid var(--border);width:100%;overflow-wrap:anywhere}
+#noticeDialog .glyph {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7}
+.noticeRow i {display:grid;place-items:center;background:var(--wash);color:var(--mint);width:40px;height:40px;border-radius:13px;flex:none}
+#noticeDialog button.noticeRow:after {content:"›";margin-left:auto;color:var(--muted);font-size:24px}
+#noticeDialog button.noticeRow:hover {background:var(--surface-2)}
+.noticeRow small,.accountList small {display:block;color:var(--muted);line-height:1.45;font-weight:400;margin-top:3px}
+.accountList>small {padding:0 18px 12px}
+#sessionNotices header {margin-top:12px;color:var(--muted);font-size:14px}
+#noticeLog strong {font-weight:500;font-size:14px}
+
+/* Financial account management */
+
+#accountManager {
+    width: min(620px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 24px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+}
+
+#accountManager header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+#accountManager h3 {
+    margin: 18px 0 12px;
+}
+
+.mappedAccount {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin: 12px 0;
+}
+
+.mappingHelp {
+    font-size: 12px;
+    opacity: .7;
+    margin: 8px 0;
+    line-height: 1.6;
+}
+
+.mappedAliasLabel {
+    font-size: 13px;
+    padding: 7px 0;
+    overflow-wrap: anywhere;
+}
+
+.mappingAlias {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.mappingAlias input,
+.mappingAlias select {
+    width: 100%;
+    min-width: 0;
+}
+
+.mappingOwnership {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0;
+}
+
+.mappingActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+#mappingError {
+    color: #ef4444;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+#accountMappingForm {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+@media (max-width: 520px) {
+    .mappingAlias {
+        grid-template-columns: 1fr;
+    }
+
+    #accountManager {
+        padding: 16px;
+    }
+}
+
+
+/* Encrypted backup password dialog */
+
+.backup-password-dialog {
+    width: min(420px, calc(100% - 32px));
+    box-sizing: border-box;
+    padding: 24px;
+    border: 1px solid rgba(128, 128, 128, .3);
+    border-radius: 16px;
+    background: Canvas;
+    color: CanvasText;
+}
+
+.backup-password-dialog::backdrop {
+    background: rgba(0, 0, 0, .55);
+    backdrop-filter: blur(3px);
+}
+
+.backup-password-dialog form {
+    display: grid;
+    gap: 16px;
+}
+
+.backup-password-dialog h2 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.backup-password-dialog label {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+}
+
+.backup-password-dialog input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid rgba(128, 128, 128, .4);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+}
+
+.backup-password-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.backup-password-actions button {
+    padding: 10px 16px;
+    border: 1px solid rgba(128, 128, 128, .3);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.backup-password-actions button[type="submit"] {
+    background: #2563eb;
+    color: white;
+}
+
+.backup-password-error {
+    color: #dc2626;
+    font-size: 13px;
+    margin: 0;
+}
+

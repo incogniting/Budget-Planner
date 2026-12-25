@@ -20,7 +20,7 @@ session_start();
 if (time() - ($_SESSION['last_contact'] ?? 0) < 60) rejectRequest(429);
 $body = implode("\n", [$input['name'], $email, $input['topic'], $input['priority'],
     $input['subject'], '', $input['message']]);
-if (!function_exists('mail') || !@mail('sr3790862@gmail.com', 'Budget Planner contact',
+if (!function_exists('mail') || !@mail('nexus.labs.d@gmail.com', 'Budget Planner contact',
     wordwrap($body, 70), ['Reply-To'=>$email, 'Content-Type'=>'text/plain; charset=UTF-8'])) rejectRequest(503);
 $_SESSION['last_contact'] = time();
 echo '{"accepted":true}';

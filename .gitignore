@@ -1,0 +1,40 @@
+﻿# Dependencies
+node_modules/
+
+# Generated builds
+/cloud/public/
+/cloud/.wrangler/
+/cloud/Budget Seal V2.js
+/cloud/Budget Seal V2.txt
+/cloud/Connect Budget Planner.cmd
+
+# Test artifacts
+/cloud/*.png
+/test-results/
+/playwright-report/
+coverage/
+
+# Credentials and environment files
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.key
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+*.zip
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE files
+.vscode/
+.idea/
