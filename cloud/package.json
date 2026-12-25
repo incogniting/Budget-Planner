@@ -1,0 +1,28 @@
+{
+  "name": "budget-planner-cloud",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Budget Planner cloud backend and encrypted transaction processing",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run test:bp2 && npm run test:metadata && npm run test:reconciliation && npm run test:sender && npm run test:kb",
+    "test:bp2": "node bp2-test.mjs",
+    "test:metadata": "node metadata-test.mjs",
+    "test:reconciliation": "node inbox-reconciliation-test.mjs",
+    "test:sender": "node sender-test.mjs",
+    "test:kb": "node kb-repair-test.mjs",
+    "check": "node check.cjs",
+    "check:sync": "node sync-check.cjs",
+    "sender": "npm run build && node generate-sender.cjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "playwright-core": "1.66.1",
+    "wrangler": "4.177.0"
+  }
+}
