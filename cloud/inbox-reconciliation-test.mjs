@@ -185,15 +185,15 @@ test("Refund identified for review", () => {
             refund,
             context.data[0]
         ),
-        "Possible refund, reversal or transfer"
+        "Matching amount with opposite directions"
     );
 });
 
-test("Same row excluded from matching", () => {
-    assert.equal(
-        inboxDuplicateCandidates(original).length,
-        0
-    );
+test("Existing notification recognized as exact retry", () => {
+    const candidates = inboxDuplicateCandidates(original);
+
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].id, context.data[0].id);
 });
 
 test("Invalid amount excluded", () => {
@@ -243,5 +243,7 @@ test("Empty ledger produces no matches", () => {
 console.log(
     "\nAll 14 inbox reconciliation tests passed."
 );
+
+
 
 

@@ -1,4 +1,4 @@
-
+﻿
 const SOURCE_ALIASES = {
     "sol global": "SOL Global",
     "신한 sol": "SOL Global",
@@ -107,36 +107,60 @@ function detectDirection(kind, text) {
 }
 
 function extractAmount(text, source) {
-    const cleaned = text.replace(
-        /(?:잔액|잔고|누적|한도|balance|available|total spending)[^\n]*/gi,
-        ""
+    const numberPattern =
+        "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)";
+
+    const balancePattern = new RegExp(
+        "(?:잔액|잔고|누적|한도|balance|available|total spending)" +
+        "[ \\t:：]*(?:KRW[ \\t]*)?" +
+        numberPattern +
+        "(?![0-9,.])[ \\t]*(?:원|KRW)?",
+        "gi"
     );
+
+    const cleaned = text.replace(balancePattern, " ");
 
     const values = [];
 
-    for (const match of cleaned.matchAll(
-        /KRW[ \t]*([0-9][0-9,]*)|([0-9][0-9,]*)[ \t]*원/gi
-    )) {
-        values.push(
-            Number((match[1] || match[2]).replaceAll(",", ""))
-        );
-    }
+    function add(value) {
+        const number = Number(value.replaceAll(",", ""));
 
-    if (source === "KB") {
-        for (const match of cleaned.matchAll(
-            /(?:스마트폰출금|스마트폰입금|출금|입금|이체|송금|환불|승인|결제)[ \t:]*([0-9][0-9,]*)(?![0-9,./:-])/g
-        )) {
-            values.push(
-                Number(match[1].replaceAll(",", ""))
-            );
+        if (
+            Number.isSafeInteger(number) &&
+            number > 0 &&
+            number <= 999999999999
+        ) {
+            values.push(number);
         }
     }
 
-    const unique = [...new Set(values.filter(value =>
-        Number.isSafeInteger(value) &&
-        value > 0 &&
-        value <= 999999999999
-    ))];
+    const currencyPattern = new RegExp(
+        "(?:KRW[ \\t]*(" + numberPattern +
+        ")(?![0-9,.])|" +
+        "(?<![0-9,.])(" + numberPattern +
+        ")[ \\t]*원)",
+        "gi"
+    );
+
+    for (const match of cleaned.matchAll(currencyPattern)) {
+        add(match[1] || match[2]);
+    }
+
+    if (source === "KB") {
+        const kbPattern = new RegExp(
+            "(?:스마트폰출금|스마트폰입금|출금|입금|" +
+            "이체|송금|환불|승인|결제)" +
+            "[ \\t:：]*(" + numberPattern +
+            ")(?![0-9,./:-])",
+            "g"
+        );
+
+        for (const match of cleaned.matchAll(kbPattern)) {
+            add(match[1]);
+        }
+    }
+
+    const unique = [...new Set(values)];
 
     return {
         amount: unique.length === 1 ? unique[0] : null,
@@ -518,3 +542,4 @@ export function parseNotification({
         reviewReasons
     };
 }
+

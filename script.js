@@ -1,4 +1,4 @@
-// ════════════════════════════════════════════
+﻿// ════════════════════════════════════════════
 //  LANGUAGE SYSTEM  (Priority 1)
 // ════════════════════════════════════════════
 const LANG = {
@@ -809,10 +809,73 @@ function addItem() {
 }
 
 function deleteItem(id) { pendingDeleteId=String(id); document.getElementById("deleteModal").classList.add("open"); }
-function confirmDelete() {
-    delete debtPayments[pendingDeleteId];
-    data=data.filter(i=>String(i.id)!==String(pendingDeleteId));
-    pendingDeleteId=null; save(); render(); closeDel(); showToast(t("toastDeleted"),"info");
+async function confirmDelete() {
+    if (pendingDeleteId === null || pendingDeleteId === undefined) {
+        return;
+    }
+
+    const id = String(pendingDeleteId);
+    const profile = activeProfile;
+
+    if (!profile) return;
+
+    const row = data.find(
+        item => String(item.id) === id
+    );
+
+    if (!row) return;
+
+    const linked = getReconciliation().events.some(
+        event =>
+            String(event.transactionId) === id ||
+            event.note === "Refund of " + id
+    );
+
+    if (linked || row.metadata?.eventId) {
+        alert(
+            "This transaction contains linked notification evidence. " +
+            "Deletion is blocked until safe transaction removal is available."
+        );
+
+        return;
+    }
+
+    const previousData = [...data];
+
+    const previousPayments = JSON.parse(
+        JSON.stringify(debtPayments)
+    );
+
+    try {
+        delete debtPayments[id];
+
+        data = data.filter(
+            item => String(item.id) !== id
+        );
+
+        if (await save() === false) {
+            throw Error("Transaction deletion could not be saved.");
+        }
+
+    } catch (error) {
+        if (activeProfile === profile) {
+            data = previousData;
+            debtPayments = previousPayments;
+            render();
+            alert(error.message);
+        }
+
+        return;
+    }
+
+    if (activeProfile !== profile) return;
+
+    pendingDeleteId = null;
+
+    render();
+    closeDel();
+
+    showToast(t("toastDeleted"), "info");
 }
 function closeDel() { document.getElementById("deleteModal").classList.remove("open"); }
 
@@ -1373,4 +1436,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) hideP
 applyTheme(currentTheme);
 applyLanguage();
 showPublicPage("login");
+
 
