@@ -1,4 +1,4 @@
-﻿
+
 const inboxField = id => document.getElementById(id);
 const phoneDialog = inboxField("phoneInbox");
 const statusLine = inboxField("inboxStatus");
@@ -1248,7 +1248,19 @@ async function finishCapture(add) {
                 }
                 : inboxChooseSettlement(item);
 
-            if (choice.action === "cancel") {
+            if (
+                isBP2 &&
+                amount !== item.amount &&
+                choice.action !== "new" &&
+                choice.action !== "cancel"
+            ) {
+                throw Error(
+                    "Corrected amounts cannot be linked automatically. " +
+                    "Verify the transaction before recording it."
+                );
+            }
+
+if (choice.action === "cancel") {
                 return;
             }
 
