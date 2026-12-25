@@ -1,4 +1,4 @@
-﻿// ════════════════════════════════════════════
+// ════════════════════════════════════════════
 //  LANGUAGE SYSTEM  (Priority 1)
 // ════════════════════════════════════════════
 const LANG = {
@@ -483,13 +483,13 @@ function validateTransaction({
     };
 
     if (metadata !== undefined) {
-        row.metadata = validateTransactionMetadata(metadata);
+        row.metadata = validateTransactionMetadata(metadata, true);
     }
 
     return row;
 }
 
-function validateTransactionMetadata(input) {
+function validateTransactionMetadata(input, allowMissingAmount = false) {
     if (
         !input ||
         typeof input !== "object" ||
@@ -540,10 +540,14 @@ function validateTransactionMetadata(input) {
         return value;
     };
 
+    const validCapturedAmount =
+        Number.isSafeInteger(input.amount) &&
+        input.amount > 0 &&
+        input.amount <= 999999999999;
+
     if (
-        !Number.isSafeInteger(input.amount) ||
-        input.amount <= 0 ||
-        input.amount > 999999999999
+        !validCapturedAmount &&
+        !(allowMissingAmount && input.amount == null)
     ) {
         throw Error("Invalid captured amount");
     }
@@ -553,7 +557,7 @@ function validateTransactionMetadata(input) {
         eventId: input.eventId,
         source: optionalText(input.source, 80),
         accountId: optionalText(input.accountId, 80),
-        amount: input.amount,
+        amount: input.amount ?? null,
         currency: "KRW",
 
         direction: enumValue(input.direction, [

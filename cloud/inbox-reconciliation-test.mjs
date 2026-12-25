@@ -1,7 +1,8 @@
-
+﻿
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import * as BPReconciliation from "./reconcile.mjs";
 
 const source = fs.readFileSync(
     "../inbox.js",
@@ -23,7 +24,17 @@ assert.ok(end > start);
 const context = vm.createContext({
     console,
     data: [],
-    DUPLICATE_WINDOW_MS: 120000
+    window: { BPReconciliation },
+    DUPLICATE_WINDOW_MS: 120000,
+    getReconciliation: () => ({
+        version: 1,
+        events: [],
+        accounts: []
+    }),
+    findJournalEvent: () => null,
+    journalEventsForTransaction: () => [],
+    sameMappedAccount: () => false,
+    resolveMappedAccount: () => null
 });
 
 vm.runInContext(
@@ -110,7 +121,7 @@ test("Matching merchant identified", () => {
             card,
             context.data[0]
         ),
-        "Matching counterparty and amount"
+        "Matching transaction evidence"
     );
 });
 
@@ -232,3 +243,5 @@ test("Empty ledger produces no matches", () => {
 console.log(
     "\nAll 14 inbox reconciliation tests passed."
 );
+
+

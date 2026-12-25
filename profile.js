@@ -1,4 +1,4 @@
-﻿
+
 let activeProfile = null;
 let pendingWrites = 0;
 let writes = Promise.resolve();
@@ -111,7 +111,11 @@ function validateJournalEntry(input) {
         throw Error("Transaction link required");
     }
 
-    const event = validateTransactionMetadata(metadata);
+    const event = validateTransactionMetadata(metadata, true);
+
+    if (decision === "rejected" && transactionId != null) {
+        throw Error("Rejected notification cannot link to a transaction");
+    }
 
     if (event.eventId !== eventId) {
         throw Error("Journal event ID mismatch");

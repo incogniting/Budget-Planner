@@ -106,36 +106,43 @@ function detectDirection(kind, text) {
     return "unknown";
 }
 
-function extractAmount(text) {
+function extractAmount(text, source) {
     const cleaned = text.replace(
-        /(?:잔액|잔고|누적|한도|balance|available|total spending)[^\n]*?(?:KRW[ \t]*[0-9,]+|[0-9,]+[ \t]*원)/gi,
+        /(?:잔액|잔고|누적|한도|balance|available|total spending)[^\n]*/gi,
         ""
     );
 
-    const matches = [
-        ...cleaned.matchAll(
-            /KRW[ \t]*([0-9][0-9,]*)|([0-9][0-9,]*)[ \t]*원/gi
-        )
-    ];
+    const values = [];
 
-    const values = matches
-        .map(match => Number(
-            (match[1] || match[2]).replaceAll(",", "")
-        ))
-        .filter(value =>
-            Number.isSafeInteger(value) &&
-            value > 0 &&
-            value <= 999999999999
+    for (const match of cleaned.matchAll(
+        /KRW[ \t]*([0-9][0-9,]*)|([0-9][0-9,]*)[ \t]*원/gi
+    )) {
+        values.push(
+            Number((match[1] || match[2]).replaceAll(",", ""))
         );
+    }
 
-    const unique = [...new Set(values)];
+    if (source === "KB") {
+        for (const match of cleaned.matchAll(
+            /(?:스마트폰출금|스마트폰입금|출금|입금|이체|송금|환불|승인|결제)[ \t:]*([0-9][0-9,]*)(?![0-9,./:-])/g
+        )) {
+            values.push(
+                Number(match[1].replaceAll(",", ""))
+            );
+        }
+    }
+
+    const unique = [...new Set(values.filter(value =>
+        Number.isSafeInteger(value) &&
+        value > 0 &&
+        value <= 999999999999
+    ))];
 
     return {
         amount: unique.length === 1 ? unique[0] : null,
         ambiguous: unique.length > 1
     };
 }
-
 function makeKoreanTimestamp(
     year,
     month,
@@ -230,16 +237,18 @@ function maskAccount(value) {
     if (!cleaned) return null;
 
     const digits = cleaned.replace(/\D/g, "");
+    const masked = /[*•●xX]/.test(cleaned);
 
-    if (digits.length < 4) return null;
+    if (masked) {
+        if (digits.length < 3) return null;
 
-    if (/[*•●xX]/.test(cleaned)) {
         return cleaned.slice(0, 80);
     }
 
+    if (digits.length < 4) return null;
+
     return "****" + digits.slice(-4);
 }
-
 function extractAccount(text) {
     const labelled = text.match(
         /(?:계좌번호|계좌|카드번호|account(?: number)?|card number)[ \t:：]*([0-9*•●xX-]{4,30})/i
@@ -295,6 +304,13 @@ function labelledValue(text, labels) {
     return match ? cleanParty(match[1]) : null;
 }
 
+function extractKBParty(text) {
+    const match = text.match(
+        /[0-9*•●-]{4,30}[ \t]+(.+?)[ \t]+(?:스마트폰출금|스마트폰입금|출금|입금|이체|송금)[ \t]*[0-9]/i
+    );
+
+    return match ? cleanParty(match[1]) : null;
+}
 function extractParties(text, source, kind) {
     const sender = labelledValue(
         text,
@@ -316,13 +332,13 @@ function extractParties(text, source, kind) {
         "적요|거래내용|내용|description|counterparty"
     );
 
-    let fallback = null;
+    let fallback = source === "KB" ? extractKBParty(text) : null;
 
     const lines = text.split("\n")
         .map(line => line.trim())
         .filter(Boolean);
 
-    for (let i = lines.length - 1; i >= 0; i--) {
+    for (let i = lines.length - 1; i >= 0 && !fallback; i--) {
         const line = lines[i];
 
         if (
@@ -401,7 +417,7 @@ export function parseNotification({
     const kind = detectType(body);
     const direction = detectDirection(kind, body);
 
-    const { amount, ambiguous } = extractAmount(body);
+    const { amount, ambiguous } = extractAmount(body, bank);
 
     const {
         occurredAt,
