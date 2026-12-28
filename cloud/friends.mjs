@@ -22,7 +22,13 @@ export default {
         const length=Number(request.headers.get("Content-Length"));
         if(!(length>0 && length<=(match[2]==="vault"?1500000:2048))) return deny(413);
         if(!/^Bearer [a-f0-9]{64}$/.test(request.headers.get("Authorization")||"")) return deny(401);
-        if(!env.SPACES?.split(",").includes(match[1])) return deny(403);
+        const key=request.headers.get("CF-Connecting-IP") || "unknown";
+        if(!(await env.REQUEST_LIMIT.limit({key})).success) return deny(429);
+        if(match[2]==="vault"){
+            let body;
+            try { body=await request.clone().json(); } catch { return deny(400); }
+            if(body?.action==="create" && !(await env.SIGNUP_LIMIT.limit({key})).success) return deny(429);
+        }
         return env.QUEUE.getByName(match[1]).fetch(request);
     }
 };
@@ -45,8 +51,8 @@ export class FriendInbox extends Inbox {
             if(!["create","read","write"].includes(body.action)) return deny(400);
             const verifier=await digest(auth);
             if(body.action!=="create") return this.vault({verifier,body});
-            const invite=request.headers.get("X-Invite")||"";
-            if(!/^[a-f0-9]{64}$/.test(invite) || !equal(await digest(invite),space)) return deny(403);
+            const accountHash=request.headers.get("X-Account-Hash")||"";
+            if(!/^[a-f0-9]{64}$/.test(accountHash) || !equal(await digest(accountHash),space)) return deny(403);
             const token=auth.slice(7);
             const reader=await digest(await digest("read/"+token));
             const sender=await digest(await digest("send/"+token));
