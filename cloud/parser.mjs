@@ -35,7 +35,7 @@ function normalizeSource(value) {
     return Object.hasOwn(SOURCE_ALIASES, key) ? SOURCE_ALIASES[key] : "Unknown";
 }
 
-function detectType(text) {
+function detectType(text, bank) {
     if (
         /승인취소|승인\s*취소|결제취소|환불|refund|reversal|cancelled|canceled/i.test(text)
     ) {
@@ -61,6 +61,7 @@ function detectType(text) {
     }
 
     if (
+        (bank === "T-money" && /교통비/.test(text) && !/이체|송금|transfer/i.test(text)) ||
         /승차|하차|교통요금|transit fare|bus fare/i.test(text)
     ) {
         return "travel";
@@ -389,7 +390,7 @@ export function parseNotification({
         throw Error("Invalid event ID");
     }
 
-    const kind = detectType(body);
+    const kind = detectType(body, bank);
     const direction = detectDirection(kind, body);
 
     const { amount, ambiguous, foreign } = extractAmount(body, bank);
@@ -408,6 +409,10 @@ export function parseNotification({
     const reference = extractReference(body);
 
     const reviewReasons = [];
+    const compact = body.normalize("NFKC").replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+    if (/(?:승인|결제|거래|이체|송금|출금|입금|충전)(?:거절|실패|예정|요청|대기)|declined|(?:payment|transaction|transfer|withdrawal)(?:failed|pending|scheduled)|(?:scheduled|pending)(?:payment|transfer|withdrawal)/i.test(compact)) {
+        reviewReasons.push("non_posted_transaction");
+    }
 
     if (bank === "Unknown") {
         reviewReasons.push("unknown_source");
