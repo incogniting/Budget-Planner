@@ -1,24 +1,23 @@
 # Budget Planner
 
-[Set up the iPhone transaction inbox](docs/iphone.md) to submit structured KRW payments from Shortcuts and review them in the dashboard. This optional feature requires a configured HTTPS PHP host.
+A personal budget dashboard for tracking spending across Korean banks, cards and transit. See what’s left this month, check upcoming bills and compare six months of spending. Start with a local browser profile and add encrypted sync or iPhone alerts when you need them.
 
-A browser-based dashboard for answering two monthly budgeting questions. Where did my money go, and how much can I still spend?
+**[Quick start](#quick-start) · [Screenshots](#screenshots) · [iPhone alerts](#iphone-alerts) · [Backups](#backups-and-recovery) · [Development](#development)**
 
-Built with HTML, CSS, and vanilla JavaScript. The interface supports English and Korean, with light and dark themes.
+![Light dashboard showing the monthly balance, spending by bank, recent purchases and paid rent](docs/dashboard.png)
 
-![English dashboard showing income, expenses, bills, savings, debt and available funds in Korean won](docs/dashboard.png)
+## What you can do
 
-## Plan a month
+- **Plan a month.** Set spending targets and savings goals, carry recurring entries forward and track debt repayments. Mark rent paid without entering a second expense.
+- **Compare accounts.** Filter activity by Shinhan Bank, Shinhan Card, KB Kookmin, Hyundai Card or T-money. Link masked identifiers without entering a full account number.
+- **Find a transaction.** Search history by merchant or bank and filter by category. Separate groceries from dining, rent from utilities, and transit from other travel costs.
+- **Understand the totals.** Travel counts once in spending. Refunds reduce spending. Transfers between your own accounts are excluded from income and expenses.
 
-- Record income, expenses, bills, savings, and debt. Mark recurring entries to carry them forward.
-- Set category targets and track progress toward individual savings goals.
-- Log debt payments and review the outstanding balance. Available funds subtract payments made during the selected period, so an unpaid balance does not count as money already spent.
-- Compare two months side by side and inspect the breakdown by category.
-- Import or export transactions as CSV or JSON. JSON backups include transactions, debt payments, goals and preferences. Restoring a backup replaces this profile’s budget after confirmation. Older JSON arrays and CSV merge transactions only.
+The dashboard calculates available funds from your budget entries. Account cards show **net spending** for the selected period. Budget Planner does not sign in to a bank or fetch live account balances.
 
-## Try it locally
+## Quick start
 
-Clone the repository and run a local server with Python 3. No build step or package installation is required.
+For a local demo, use Git, Python 3 and a modern browser. No JavaScript build step is needed for the basic dashboard.
 
 ```sh
 git clone https://github.com/deurai000/Budget-Planner.git
@@ -26,32 +25,75 @@ cd Budget-Planner
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open [localhost on port 8000](http://127.0.0.1:8000), select **Register**, and create a demo profile with a unique test password. Add a salary and a few expenses, then switch the language or theme in the header.
+1. Open [127.0.0.1:8000](http://127.0.0.1:8000) and select **Register**. Use a unique password and fictional data for testing.
+2. Select **Add entry** to record income, then add a purchase under **Expenses → Groceries**.
+3. Check **Home** for the updated balance and **History** for the purchase. Open **Analytics** to compare months.
 
-![Korean light theme showing category charts, monthly comparisons and transaction controls](docs/charts.png)
+Keep using the same browser profile and address to access local records. The local preview runs without a cloud account. For cross-device sync and the encrypted iPhone inbox, follow the [Cloudflare setup guide](cloud/README.md).
 
-Both screenshots use fictional transactions.
+## Screenshots
 
-## Privacy and limitations
+<table>
+<tr>
+<th width="72%">Analytics · Dark theme</th>
+<th width="28%">History · Mobile</th>
+</tr>
+<tr>
+<td valign="top"><img src="docs/charts.png" alt="Six monthly trends for expenses, travel, bills, savings, debt and income"></td>
+<td valign="top"><img src="docs/mobile.png" alt="Mobile history with merchant search, category filter and transaction amounts"></td>
+</tr>
+</table>
 
-**Use sample data only.** This is a portfolio project. The login separates local profiles, and each profile requires its password after reloading.
+All screenshots use fictional records. The interface supports English and Korean, with light and dark themes.
 
-- On first sign-in, existing records migrate to AES-GCM encrypted storage using a separate password-derived key. Sign in to each old profile to migrate it. Usernames and display preferences remain visible. Clearing site data deletes profiles. No cloud sync or password recovery.
-- New passwords use salted PBKDF2 with SHA-256 via Web Crypto. Password hashing does not encrypt the budget.
-- CSV and JSON files contain readable transaction details. Keep exports private and import only trusted files.
-- The contact form sends only the submitted fields to contact.php. Static hosts offer an email draft instead. External fonts may make network requests.
+## iPhone alerts
 
-## Contact delivery and tests
+The optional [BP2 setup](cloud/encryption.md) uses Shortcuts and Scriptable to process supported Korean won notifications on the phone. The sender encrypts the transaction before posting it to a private Cloudflare Worker.
 
-Use PHP 8 with a configured mail transport for delivery. Run `php -S 127.0.0.1:8000` for local development. Configure server-side rate limits before public deployment. Acceptance by the mail transport does not guarantee inbox delivery.
+1. **Capture.** Shortcuts passes the app name and alert text to the Budget Seal script.
+2. **Queue.** The Worker holds encrypted alerts for up to **24 hours**. A successful submission means the alert is queued.
+3. **Record or review.** While the dashboard is visible and the inbox dialog is closed, it checks for alerts every 30 seconds. Eligible transactions are recorded automatically. Review unclear transfers, reversals and possible duplicates in the inbox.
 
-Run `node --test tests/profile.test.cjs` with Node 22 or newer.
+For example, a ₩4,900 purchase can produce bank, card and Wallet alerts. If the merchant, amount and timing match, the inbox can offer to link a second alert to the existing purchase. Equal amounts alone do not prove two payments are the same.
 
-## Project files
+Opening the dashboard is necessary to process pending alerts. Check your automation on the actual phone before relying on locked-screen capture. The [legacy PHP inbox](docs/iphone.md) is a separate setup.
 
-| File | Purpose |
+## Backups and recovery
+
+| Option | What to expect |
 | --- | --- |
-| [index.html](index.html) | Dashboard, transaction forms, and settings |
-| [script.js](script.js) | Local profiles, calculations, charts, translations, and data transfer |
-| [style.css](style.css) | Layout, themes, and print styles |
-| [about.html](about.html), [contact.html](contact.html), [font.html](font.html) | Project notes, contact preview, and typeface selection |
+| Local profile | Records are encrypted in browser storage. Clearing site data can remove the only copy. |
+| Encrypted cloud sync | One encrypted budget per Worker deployment. Enable sync from the original profile, then sign in with the same credentials on another device. |
+| Encrypted backup | Includes budget data and available recovery material, including the inbox private key and remembered read token. Protect the file and keep its password separately. |
+| CSV and ordinary JSON | Readable exports for reporting or data transfer. They omit inbox recovery keys. |
+
+Use **Profile → Export Encrypted Backup** before switching devices or restoring data. Restoring a backup replaces the current profile’s records. There is no password reset. Keep credentials, personal scripts, exports and real bank notifications out of commits and issue reports.
+
+## Development
+
+The dashboard uses HTML, CSS and vanilla JavaScript. The optional backend uses Cloudflare Workers and SQLite-backed Durable Objects.
+
+| Area | Start here |
+| --- | --- |
+| Dashboard and charts | [index.html](index.html) · [dashboard.js](dashboard.js) · [dashboard.css](dashboard.css) |
+| Transactions and accounts | [script.js](script.js) · [accounts.js](accounts.js) |
+| Profiles, recovery and sync | [profile.js](profile.js) · [backup.js](backup.js) · [cloud/sync.js](cloud/sync.js) |
+| Capture and duplicate checks | [secure.js](secure.js) · [cloud/parser.mjs](cloud/parser.mjs) · [cloud/reconcile.mjs](cloud/reconcile.mjs) · [inbox.js](inbox.js) |
+| Hosting and build | [cloud/worker.mjs](cloud/worker.mjs) · [cloud/build.mjs](cloud/build.mjs) |
+
+### Run the tests
+
+Use Node.js 22 or newer. The root inbox test also requires PHP 8 with PDO SQLite and OpenSSL. Set `PHP_BIN` if PHP is outside your PATH.
+
+```sh
+node --test tests/*.cjs
+cd cloud
+npm ci
+npm run build
+npm test
+npm run check
+```
+
+Run `npm run check:sync` from `cloud/` with a compatible Playwright WebKit browser installed to test cross-device restore and conflict handling. Rebuild after editing the sender or parser so the tests exercise the latest generated code.
+
+For changes to notification handling, include a fictional alert and the expected result. Test both a duplicate alert and a separate purchase for the same amount.
