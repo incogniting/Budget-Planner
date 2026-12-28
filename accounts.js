@@ -8,16 +8,7 @@ const accountDialog =
 const accountForm =
     accountField("accountMappingForm");
 
-const accountSources = [
-    "SOL Global",
-    "Shinhan",
-    "Shinhan Card",
-    "KB",
-    "Hyundai Card",
-    "T-money",
-    "Wallet",
-    "KakaoTalk"
-];
+const accountSources = ["SOL Global", "Shinhan Card", "KB", "Hyundai Card", "T-money"];
 
 let accountSaving = false;
 let accountProfile = null;
@@ -69,10 +60,13 @@ function addAliasField(alias = {}) {
     source.className = "aliasSource";
     source.setAttribute("aria-label", "Notification source");
 
-    for (const name of accountSources) {
+    // Preserve existing notification aliases when editing older mappings.
+    const sources = accountSources.map(name => name==="SOL Global" && alias.source==="Shinhan" ? "Shinhan" : name);
+    if(alias.source && !sources.includes(alias.source))sources.push(alias.source);
+    for (const name of sources) {
         const option = accountElement(
             "option",
-            name
+            institution(name)
         );
 
         option.value = name;
@@ -238,7 +232,7 @@ function renderAccountMappings() {
             card.append(
                 accountElement(
                     "div",
-                    alias.source +
+                    institution(alias.source) +
                     " · " +
                     (maskedIdentifier(alias.accountId) || "••••"),
                     "mappedAliasLabel"
