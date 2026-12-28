@@ -24,6 +24,7 @@ const context = vm.createContext({
     console
 });
 
+vm.runInContext(fs.readFileSync("../profile.js","utf8").match(/^function isValidMaskedAccountId\(.*?^\}/ms)[0], context);
 vm.runInContext(
     source.slice(start, end),
     context
@@ -201,4 +202,9 @@ assert.equal(
 
 console.log("PASS: Unexpected metadata removed");
 
+for (const field of ["accountId","fromAccount","toAccount"]) {
+    assert.throws(() => validate({
+        ...transaction, metadata:{...metadata,[field]:"1234-5678-9012-3456"}
+    }), /Unmasked account/);
+}
 console.log("\nAll metadata tests passed.");
