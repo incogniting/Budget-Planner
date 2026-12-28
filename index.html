@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -136,12 +136,16 @@
                 <svg id="sparkline" viewBox="0 0 400 140" preserveAspectRatio="none" aria-hidden="true"></svg>
             </div>
             <div class="homeGrid">
+                <section id="accountDeck"><div class="panelHead"><h2 data-label="myAccounts"></h2><button class="link" onclick="openAccountManager()" data-label="manage"></button></div><div id="cardRail"></div></section>
                 <section class="panel recent"><div class="panelHead"><h2 data-label="recent"></h2><button class="link" onclick="goView('history')" data-label="all"></button></div><div id="recentRows"></div></section>
                 <section class="panel upcoming"><h2 data-label="upcoming"></h2><div id="dueRows"></div></section>
                 <section class="panel shortcuts"><h2 data-label="shortcuts"></h2><div id="quickLinks"></div></section>
             </div>
         </section>
         <section id="analyticsView" hidden>
+            <div class="panelHead trendHeader"><h2 data-label="trends"></h2><span id="trendRange"></span></div>
+            <div id="trendGrid"></div>
+            <details id="moreStats"><summary data-label="moreStats"></summary>
     <section class="bank-strip">
 
         <div><span id="travelLabel">Travel · included in expenses</span><strong id="travelTotal"></strong></div>
@@ -225,7 +229,7 @@
             <div class="comp-legend" id="compLegend"></div>
         </div>
         <div id="comparisonChart"></div>
-    </div>
+    </div></details>
 
 
         </section>
@@ -316,7 +320,7 @@
                     <option value="Savings">Savings</option>
                     <option value="Debt">Debt</option>
                 </select>
-            </div>
+            </div><div class="field" hidden><label for="fSub">Subcategory</label><select id="fSub"></select></div>
             <div class="field">
                 <label id="lblFDate">Date</label>
                 <input type="date" id="fDate">
@@ -353,7 +357,7 @@
                 <option value="Income">Income</option><option value="Expenses">Expenses</option>
                 <option value="Bills">Bills</option><option value="Savings">Savings</option><option value="Debt">Debt</option>
             </select>
-        </div>
+        </div><div class="field" hidden><label for="eSub">Subcategory</label><select id="eSub"></select></div>
         <div class="field"><label id="lblEDate">Date</label><input type="date" id="eDate" aria-label="Date"></div>
         <div class="editTools"><button type="button" class="link" id="removeRow" data-label="remove"></button><button type="button" class="link" id="payRow" data-label="payments"></button></div>
         <div class="form-err" id="editErr" role="alert"></div>
@@ -611,9 +615,9 @@
         <h3>Notification sources</h3>
 
         <p class="mappingHelp">
-            Use the exact masked account identifier shown
-            in your captured notification. Never enter
-            a full account or card number.
+            Enter up to the first 3 and last 4 digits visible in the alert.
+            Leave hidden digits blank. For ****1234, enter only 1234 on the right.
+            Never enter a full account or card number.
         </p>
 
         <div id="mappingAliases"></div>
