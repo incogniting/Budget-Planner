@@ -1,11 +1,32 @@
-# Private iPhone alerts
+# Encrypted iPhone alerts with BP2
 
-Use the Cloudflare build. The PHP endpoint supports legacy alerts only.
+Use the [Cloudflare deployment](README.md) and a KRW profile. The PHP endpoint handles legacy alerts only.
 
-1. Open the bell in the device and browser profile where you review transactions. Connect with the read token if needed. Expand **End-to-end encryption**, tap **Prepare iPhone script**, then **Copy iPhone script**.
-2. On iPhone create a Scriptable script named **Budget Seal** and paste the copied code. It contains a public key and TweetNaCl 1.0.3. Keep the receiving profile. Its private key is saved in the local password-encrypted vault and excluded from exports. With cloud sync enabled, sign in with the same credentials to restore the key. If every copy of the profile is lost, prepare a new script and replace every sender. Pending old alerts cannot be recovered without the old key.
-3. First test in a separate manual Shortcut. Add Text with three lines containing KB, 12500 and payment. Add Scriptable **Run Script**, choose **Budget Seal** and set its Parameter to the Text output. Use your existing URL and write authorization in Get Contents of URL. Send POST JSON with only one Text field named **sealed** set to the Run Script result. Never send raw fields alongside it.
-4. Check the bell for an end-to-end encrypted KB expense of ₩12,500. Update every automation using the same steps after amount extraction. Replace the three sample lines with the BankName, Amount and Type variables. The third line may be omitted for legacy expenses. Keep all existing filters.
-5. While reviewing a verified encrypted alert, select **Block unencrypted alerts** once every automation is ready. This permanently rejects legacy posts. Discard the sample. Older queued alerts remain under their previous protection until removed or expired.
+## Pair the sender
 
-Each sender uses an ephemeral TweetNaCl box key and nonce per message, with fixed-size padding. The relay sees timing, network metadata, tokens and the separately configured rent rule. It cannot read the sealed transaction from storage alone. Trust in the installed sender, receiving device and delivered dashboard code remains necessary. Anyone with the public key and write token could submit fabricated alerts. Always review before adding. Neither sender identity nor bank origin is cryptographically verified.
+1. Open **Profile → iPhone Inbox** and connect the read token. Expand **End-to-end encryption**. Select **Prepare iPhone script** if needed, then **Copy iPhone script**.
+2. In Scriptable, create a script named **Budget Seal** and paste the copied code. To update an existing sender, replace its contents using the same receiving profile.
+3. Create a manual test shortcut. Pass a **Dictionary** to Budget Seal with two text fields, `source` and `text`. A JSON string also works. Use this fictional example.
+
+```json
+{
+  "source": "SOL Global",
+  "text": "출금 1,000원 TEST 123-***-*00001"
+}
+```
+
+This example deliberately omits the timestamp so it should go to review. An optional stable `eventId` helps identify retries. The optional `receivedAt` field accepts an ISO timestamp.
+
+## Send the encrypted result
+
+1. If **Script Result** does not start with `BP2`, stop the shortcut. The script can return `SKIP` for unsupported or unsafe alerts.
+2. In **Get Contents of URL**, POST to your own Worker URL ending in `/inbox.php`. Set the `Authorization` header to `Bearer <write-token>`. Use a JSON body with a single text field named `sealed` whose value is **Script Result**.
+3. Open the inbox on the receiving profile. Verify the encrypted test amount, then discard it. If it fails, check the two token roles and the profile used to copy the script.
+4. For live automation, replace the test values with **App** and **Body** from a trusted bank notification. Use a Dictionary so quotes and line breaks are preserved. Limit triggers to intended banking apps. Never forward passwords, verification codes or unrelated messages.
+5. After testing every sender, you can select **Block unencrypted alerts** while reviewing a verified encrypted alert. This permanently rejects legacy submissions.
+
+## What stays private
+
+Budget Seal parses the notification locally and encrypts the event using the receiver’s public key. The relay can see timing, network metadata, authorization information and the configured rent rule. Encryption does not prove that the bank originated a message. Keep the write token private and check ambiguous events.
+
+The receiving profile holds the private key. Encrypted cloud sync and encrypted recovery backups can preserve it. Ordinary exports omit it. If all copies are lost, previously sealed alerts cannot be recovered.
