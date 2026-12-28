@@ -42,6 +42,7 @@ function openAccountManager() {
 
     if (!accountDialog.open) {
         accountDialog.showModal();
+        accountDialog.scrollTop=0;
     }
 }
 
@@ -218,7 +219,7 @@ function renderAccountMappings() {
 
         const description = accountElement(
             "p",
-            account.type +
+            (["bank","card"].includes(account.type)?"Bank or card":account.type) +
             " · " +
             (account.owned
                 ? "Owned account"
