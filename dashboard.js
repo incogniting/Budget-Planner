@@ -122,14 +122,33 @@ function showRent(rule){
     rentInfo=rule;
     if(getSession())paintBills();
 }
+function hasRentEntry(month){
+    return data.some(row=>row.category==="Bills" && row.date.startsWith(month) && /\brent\b|월세|방세/i.test(row.name));
+}
+async function setRentStatus(month,paid){
+    if(!activeProfile || hasRentEntry(month) || paidRentMonths.includes(month)===paid) return;
+    const ko=currentLang==="ko";
+    const prompt=paid
+        ? (ko?"월세를 납부 완료로 표시할까요? 지출은 추가되지 않습니다.":"Mark rent paid? No expense will be added.")
+        : (ko?"월세 납부 표시를 취소할까요?":"Undo the paid mark for rent?");
+    if(!confirm(month+" · "+prompt)) return;
+    const previous=paidRentMonths,profile=activeProfile;
+    const next=paid ? [...previous,month] : previous.filter(value=>value!==month);
+    paidRentMonths=next;
+    const saved=await save();
+    if(profile!==activeProfile) return;
+    if(saved===false && paidRentMonths===next) paidRentMonths=previous;
+    paintBills();
+    updateBadge();
+}
 function paintBills(){
     const bank=ui("bankFilter").value;
     const month=currentFilter||currentMonthStr();
     const bills=[];
     if(rentInfo && currentCurrency==="₩" && (bank==="all"||bank===rentInfo.bank)){
-        const paid=data.some(row=>row.category==="Bills"&&row.date.startsWith(month)&&/\brent\b|월세|방세/i.test(row.name));
+        const paid=hasRentEntry(month)||paidRentMonths.includes(month);
         const date=month+"-"+String(rentInfo.day).padStart(2,"0");
-        bills.push({name:label("rent"),amount:rentInfo.amount,bank:rentInfo.bank,date,paid});
+        bills.push({name:label("rent"),amount:rentInfo.amount,bank:rentInfo.bank,date,paid,rent:true});
     }
     for(const row of data){
         if(row.category!=="Bills"||!row.recurring||row.date.slice(0,7)>=month||
@@ -141,7 +160,14 @@ function paintBills(){
     }
     ui("dueRows").innerHTML=bills.sort((a,b)=>a.date.localeCompare(b.date)).map(b=>
         '<button class="ledgerRow billRow"><i class="bubble Travel">'+glyph("home")+'</i><span><strong>'+esc(b.name)+'</strong><small>'+esc([b.paid?label("paid"):label("due"),shortDate(b.date),b.bank].filter(Boolean).join(" · "))+'</small></span><b>'+esc(cash(b.amount))+'</b></button>').join("")||'<p class="quiet">'+label("clear")+'</p>';
-    ui("dueRows").querySelectorAll("button").forEach(el=>el.onclick=()=>goView("history","Bills"));
+    ui("dueRows").querySelectorAll("button").forEach((el,index)=>{
+        const bill=bills[index];
+        if(bill.rent && !hasRentEntry(month)){
+            const ko=currentLang==="ko";
+            el.querySelector("small").textContent+=" · "+(bill.paid?(ko?"취소":"Undo"):(ko?"납부 완료 표시":"Mark paid"));
+            el.onclick=()=>setRentStatus(month,!bill.paid);
+        }else el.onclick=()=>goView("history","Bills");
+    });
 }
 function shortDate(date){
     return new Date(date+"T12:00:00").toLocaleDateString(localeCode(),{month:"short",day:"numeric"});
@@ -281,8 +307,8 @@ function updateBadge(){
     }
     const month=currentMonthStr(),rows=data.filter(row=>row.date.startsWith(month));
     if(rentInfo && currentCurrency==="₩" && new Date().getDate()>=rentInfo.day-(rentInfo.window||0)
-        && !rows.some(row=>row.category==="Bills" && /\brent\b|월세|방세/i.test(row.name))){
-        items.push(["home",ko?"월세 확인":"Check rent",shortDate(month+"-"+String(rentInfo.day).padStart(2,"0"))+" · "+(ko?"이번 달 기록 없음":"No rent entry this month"),()=>view("history","Bills")]);
+        && !hasRentEntry(month) && !paidRentMonths.includes(month)){
+        items.push(["home",ko?"월세 · 납부 완료 표시":"Rent · Mark paid",shortDate(month+"-"+String(rentInfo.day).padStart(2,"0"))+" · "+(ko?"이번 달 기록 없음":"No rent entry this month"),()=>setRentStatus(month,true)]);
     }
     const totals=budgetRows(rows);
     for(const category of ["Expenses","Bills"]){
