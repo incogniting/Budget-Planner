@@ -420,6 +420,7 @@ function showToast(msg,type="success") {
     const c=document.getElementById("toastContainer");
     const t=document.createElement("div");
     t.className=`toast toast-${type}`; t.textContent=msg;
+    c.querySelectorAll(".toast-success").forEach(el=>el.remove());
     c.appendChild(t);
     setTimeout(()=>t.classList.add("toast-show"),10);
     setTimeout(()=>{ t.classList.remove("toast-show"); setTimeout(()=>t.remove(),400); },3000);
