@@ -16,10 +16,11 @@ function edit(file,changes){
     fs.writeFileSync(out+file,src);
 }
 edit("index.html",[
+    ['<title>Budget Planner</title>','<title>Budget Planner Multi-User</title>'],
     ['<script src="profile.js','<script src="friends-client.js"></script><script src="profile.js'],
     ['<div class="auth-tabs">','<p id="friendStatus" style="margin-bottom:1em"></p><div class="auth-tabs">'],
     ['<div id="syncPanel"',[
-        '<details style="margin:1em 0;line-height:1.6"><summary>Private links &amp; iPhone setup</summary>',
+        '<details style="margin:1em 0;line-height:1.6"><summary>Account &amp; iPhone setup</summary>',
         '<p>Save your sign-in link for other devices. Keep your password safe. It cannot be reset here.</p>',
         '<button class="btn-tool" id="copyHome">Copy sign-in link</button>',
         '<p>Open the bell → End-to-end encryption → Copy iPhone script. Save in Scriptable as Budget Seal.</p>',
@@ -34,7 +35,7 @@ edit("index.html",[
 ]);
 edit("sync.js",[
     ['location.origin + "/" + user','location.origin + "/" + friends.id + "/" + user'],
-    ['headers["X-Inbox-Read"] = owner','headers["X-Invite"] = owner'],
+    ['headers["X-Inbox-Read"] = owner','headers["X-Account-Hash"] = owner'],
     ['fetch("/vault"','fetch(friends.base+"vault"']
 ]);
 edit("inbox.js",[['fetch("inbox.php"','fetch(friends.base+"inbox.php"']]);
@@ -46,6 +47,7 @@ edit("profile.js",[
     ['localStorage.setItem(\n        storage,','if(prepareOnly) return {salt,iv:base64(iv),body:base64(new Uint8Array(bytes))};\n    localStorage.setItem(\n        storage,']
 ]);
 edit("script.js",[
+    ['const credential=typeof cloudCredential','await friends.select(user); const credential=typeof cloudCredential'],
     ['err, recover=false)', 'err, recover=false, enrolling=false)'],
     ['const verifier=recover ?','const verifier=recover || enrolling ?'],
     ['await openProfile(user, pass,remote);\n        if(recover) {',
@@ -53,6 +55,6 @@ edit("script.js",[
     ['users[user]=await hashPassword(pass);\n    saveUsers(users);\n    await unlock(user, pass, err);',
      'await unlock(user,pass,err,false,true);'],
     ['if(recover){\n            loginAttempts++;',
-     'if(enrolling) return showAuthErr(err,error.status===409?"Already registered. Sign in instead.":"Could not register. Check the invitation and connection, then try signing in.");\n        if(recover){\n            loginAttempts++;'],
+     'if(enrolling) return showAuthErr(err,error.status===409?"Username already registered. Choose another or sign in.":"Could not register. Check your connection or wait a minute and try again.");\n        if(recover){\n            loginAttempts++;'],
     ['Check login details or enable cloud sync in Safari under Profile.', 'Check your sign-in link, username and password.']
 ]);

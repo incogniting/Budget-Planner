@@ -2,10 +2,10 @@ const {webkit}=require("playwright-core");
 const {Miniflare,convertV4MiniflareOptions}=require("miniflare");
 const {randomBytes,createHash}=require("node:crypto");
 const assert=require("node:assert/strict");
-const secrets=[0,1].map(()=>randomBytes(32).toString("hex"));
+const secrets=[0,1].map(i=>createHash("sha256").update("account/v1/Demo"+i).digest("hex"));
 const ids=secrets.map(s=>createHash("sha256").update(s).digest("hex"));
 const opts={modules:["friends.mjs","worker.mjs","alerts.mjs"].map(path=>({type:"ESModule",path})),
-    compatibilityDate:"2026-01-01",bindings:{SPACES:ids.join(",")},
+    compatibilityDate:"2026-01-01",ratelimits:{REQUEST_LIMIT:{namespace_id:'71031',simple:{limit:120,period:60}},SIGNUP_LIMIT:{namespace_id:'71032',simple:{limit:5,period:60}}},
     durableObjects:{QUEUE:{className:"FriendInbox",useSQLite:true}}};
 const mf=new Miniflare(convertV4MiniflareOptions?convertV4MiniflareOptions(opts):opts);
 (async()=>{
@@ -27,15 +27,15 @@ try{
             if(!res.ok) console.log(path.split("/").pop(),res.status);
             return r.fulfill({status:res.status,contentType:"application/json",body:await res.text()});
         });
-        await p.goto(origin+"/?space="+ids[i]+(join?"#"+secrets[i]:""));
+        await p.goto(origin+"/");
         assert(!p.url().includes("#"));
         if(join){
             await p.click("#tabRegister");
-            await p.fill("#regUser","Demo");
+            await p.fill("#regUser","Demo"+i);
             for(const id of ["regPass","regPass2"]) await p.fill("#"+id,password);
             await p.click("#btnRegister");
         }else{
-            await p.fill("#loginUser","Demo");
+            await p.fill("#loginUser","Demo"+i);
             await p.fill("#loginPass",password);
             await p.click("#btnLogin");
         }
@@ -50,7 +50,7 @@ try{
     const A=await credentials(a),B=await credentials(b);
     for(const k in A) assert(A[k]&&B[k]&&A[k]!==B[k]);
     const post=(i,key,obj,kind="inbox.php",invite="")=>mf.dispatchFetch(origin+"/api/"+ids[i]+"/"+kind,{
-        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"X-Invite":invite},
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"X-Account-Hash":invite},
         body:JSON.stringify(obj)
     });
     const list={action:"list",version:3};
