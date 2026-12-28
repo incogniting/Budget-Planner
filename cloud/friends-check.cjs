@@ -48,6 +48,12 @@ try{
         auth:activeProfile.credential,key:activeProfile.receiver
     }));
     const A=await credentials(a),B=await credentials(b);
+    assert.equal(await a.evaluate(()=>cycleDay),1);
+    await a.evaluate(async()=>{
+        openSettings();ui("cycleDay").value="10";
+        await saveSettingsModal();await activeProfile.syncing;
+    });
+    assert.equal(await b.evaluate(()=>cycleDay),1);
     for(const k in A) assert(A[k]&&B[k]&&A[k]!==B[k]);
     const post=(i,key,obj,kind="inbox.php",invite="")=>mf.dispatchFetch(origin+"/api/"+ids[i]+"/"+kind,{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key,"X-Account-Hash":invite},
@@ -77,6 +83,7 @@ try{
     assert.equal(await a.evaluate(()=>data[0].amount),4900);
     const restored=await page(0,false,await browser.newContext());
     assert((await credentials(restored)).key===A.key);
+    assert.equal(await restored.evaluate(()=>cycleDay),10);
     assert.equal(await restored.evaluate(()=>data.length),1);
     assert.equal(await b.evaluate(()=>data.length),0);
     console.log("Account isolation, claim replay, encrypted queue, duplicate and restore checks passed");
