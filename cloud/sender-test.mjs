@@ -1,3 +1,4 @@
+import { compareEvents, reconcileEvent } from "./reconcile.mjs";
 
 import fs from "node:fs";
 import vm from "node:vm";
@@ -244,5 +245,39 @@ await assert.rejects(
 );
 
 console.log("PASS: Invalid input type rejected");
+
+// Fictional alerts only. Exercise the generated sender and receiver together.
+function sample(source, body, eventId) {
+    return {
+        source, eventId,
+        text: [date + " " + time + ":00", "계좌 110-***-1234", body, "가맹점: TEST SHOP"].join("\n")
+    };
+}
+
+for (const body of ["승인 거절", "출금 예정", "결제 실패", "payment pending", "결제 인증 번호"]) {
+    assert.equal(await runSender(sample("현대카드", body + " 4,900원")), "SKIP", body);
+}
+const fare = decrypt(await runSender(sample("MobileTmoney", "교통비 1,500원")));
+assert.equal(fare.kind, "travel");
+assert.equal(fare.amount, 1500);
+const kb = decrypt(await runSender(sample("KB스타뱅킹", "출금 4,900원 잔액 300,000원")));
+assert.equal(kb.amount, 4900);
+assert.equal(kb.direction, "outgoing");
+
+const purchase = async (source, id, amount = "4,900", ref = "F123456") =>
+    decrypt(await runSender(sample(source, "승인 " + amount + "원\n승인번호: " + ref, id)));
+const bank = await purchase("SOL Global", "test-bank-01");
+assert.equal(bank.status, "parsed");
+assert.equal(reconcileEvent(bank, [bank]).action, "ignore_retry");
+const conflict = await purchase("SOL Global", bank.eventId, "5,900");
+assert.equal(reconcileEvent(conflict, [bank]).action, "review");
+const card = await purchase("신한카드", "test-card-01");
+const accounts = [{id: "sample", owned: true, aliases: [bank, card].map(
+    ({source, accountId}) => ({source, accountId})
+)}];
+assert.equal(compareEvents(card, bank, accounts).type, "probable_duplicate");
+const repeat = await purchase("SOL Global", "test-bank-02", "4,900", "F123457");
+assert.equal(compareEvents(repeat, bank).type, "different");
+console.log("PASS: BP2 notification safety, fares, KB balances and duplicate handling");
 
 console.log("\nAll sender tests passed.");
