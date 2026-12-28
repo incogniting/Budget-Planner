@@ -4,8 +4,8 @@ node_modules/
 # Generated builds
 /cloud/public/
 /cloud/.wrangler/
-/cloud/Budget Seal V2.js
-/cloud/Budget Seal V2.txt
+Budget Seal*
+receiver-public-key.txt
 /cloud/Connect Budget Planner.cmd
 
 # Test artifacts
@@ -38,3 +38,28 @@ Desktop.ini
 # IDE files
 .vscode/
 .idea/
+
+# Financial exports and private local data
+budget-export*.csv
+budget-backup*.json
+*.bpbackup
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+/private/
+/backups/
+/exports/
+*.shortcut
+*.scriptable
+
+# Local credentials
+*.p12
+*.pfx
+*.secret
+*.credentials
+credentials.json
+secrets.json
+.envrc

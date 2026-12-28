@@ -17,14 +17,14 @@ vm.runInContext(match[0], context);
 const validate = context.isValidMaskedAccountId;
 
 const cases = [
-    ["KB masked account", "005901-**-***897", true],
+    ["KB masked account", "999000-**-***111", true],
     ["Shinhan masked account", "110-***-1234", true],
     ["Card last four digits", "****1234", true],
     ["Masked card", "1234-****-****-5678", true],
     ["Bullet masking", "••••1234", true],
     ["Circle masking", "●●●●1234", true],
-    ["Masked last three digits", "***897", true],
-    ["Full account number", "005901-123456-897", false],
+    ["Masked last three digits", "***111", true],
+    ["Full account number", "999000-123456-111", false],
     ["Full card number", "1234-5678-9012-3456", false],
     ["Unmasked short identifier", "1234", false],
     ["Empty identifier", "", false],

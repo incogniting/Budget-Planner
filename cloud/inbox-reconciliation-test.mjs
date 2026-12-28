@@ -246,11 +246,11 @@ console.log(
     "\nAll 14 inbox reconciliation tests passed."
 );
 
-const legacy = {...original, accountId:"005901-**-***897", fromAccount:"005901-**-***897"};
+const legacy = {...original, accountId:"999000-**-***111", fromAccount:"999000-**-***111"};
 const limited = context.inboxMaskedEvent(legacy);
-assert.equal(limited.accountId,"005-****-897");
-assert.equal(limited.fromAccount,"005-****-897");
-assert.equal(legacy.accountId,"005901-**-***897");
+assert.equal(limited.accountId,"999-****-111");
+assert.equal(limited.fromAccount,"999-****-111");
+assert.equal(legacy.accountId,"999000-**-***111");
 assert.ok(context.inboxSameEvent(legacy,limited));
 const unsafe = context.inboxMaskedEvent({...original,accountId:"1234567890123456"});
 assert.equal(unsafe.accountId,null);

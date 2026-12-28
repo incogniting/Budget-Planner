@@ -27,8 +27,19 @@ const source = fs.readFileSync(
 
 vm.runInContext(source, context);
 
-const publicKey =
-    "/FSqKzHoXgionPYgHuvl12PI8mNH0Gvp5BHBjbHdim4=";
+// Keep the recipient specific to this PC and outside the checkout.
+const path = require("node:path");
+const keyFile = process.env.BP_RECEIVER_KEY_FILE || (process.env.LOCALAPPDATA &&
+    path.join(process.env.LOCALAPPDATA, "BudgetPlanner", "receiver-public-key.txt"));
+if (!keyFile || !fs.existsSync(keyFile)) {
+    throw Error("Choose Copy iPhone script in the dashboard or set BP_RECEIVER_KEY_FILE to your local receiver public key file.");
+}
+const publicKey = fs.readFileSync(keyFile, "utf8").trim();
+if (!/^[A-Za-z0-9+/]{43}=$/.test(publicKey) ||
+    Buffer.from(publicKey, "base64").length !== 32 ||
+    Buffer.from(publicKey, "base64").toString("base64") !== publicKey) {
+    throw Error("Invalid receiver public key");
+}
 
 const sender = vm.runInContext(
     `makeSenderV2(${JSON.stringify(publicKey)})`,
