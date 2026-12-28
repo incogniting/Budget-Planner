@@ -85,6 +85,15 @@ try{
     assert((await credentials(restored)).key===A.key);
     assert.equal(await restored.evaluate(()=>cycleDay),10);
     assert.equal(await restored.evaluate(()=>data.length),1);
+    await restored.evaluate(async()=>{
+        openSettings();
+        if(!ui("cycleDay").options[0].text.startsWith("Off")) throw Error("Missing Off option");
+        ui("cycleDay").value="1";
+        await saveSettingsModal();
+        await activeProfile.syncing;
+    });
+    const calendar=await page(0,false,await browser.newContext());
+    assert.deepEqual(await calendar.evaluate(()=>[cycleDay,reportMonth("2026-01-09"),data.length]),[1,"2026-01",1]);
     assert.equal(await b.evaluate(()=>data.length),0);
     console.log("Account isolation, claim replay, encrypted queue, duplicate and restore checks passed");
 }finally{await browser.close();await mf.dispose()}

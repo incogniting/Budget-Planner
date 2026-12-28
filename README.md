@@ -1,5 +1,7 @@
 # Budget Planner
 
+**[Open Budget Planner](https://budget-multiuser.deurai000-budget.workers.dev/) · [First-time setup for iPhone and Android](docs/setup.md)**
+
 A personal budget dashboard for tracking spending across Korean banks, cards and transit. Track spending by day, budget month or calendar year. Use the web app on iPhone, Android or desktop. The hosted multi-user edition gives each user a separate encrypted budget.
 
 **[Phone setup](#phone-setup) · [Analytics](#analytics) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [iPhone alerts](#iphone-alerts) · [Backups](#backups-and-recovery) · [Development](#development)**
@@ -17,7 +19,7 @@ The dashboard calculates available funds from your budget entries. Account cards
 
 ## Phone setup
 
-Open the **shared multi-user website** supplied by your host. The GitHub repository contains the source code. Personal deployments and the shared site have separate accounts. Use the same website on every device.
+Open the [shared multi-user website](https://budget-multiuser.deurai000-budget.workers.dev/). The GitHub repository contains the source code. Personal deployments and the shared site have separate accounts. Use the same website on every device.
 
 | Feature | iPhone | Android |
 | --- | --- | --- |
@@ -29,7 +31,7 @@ Open the **shared multi-user website** supplied by your host. The GitHub reposit
 
 1. Open the shared site in Safari. Tap **Share → Add to Home Screen**, turn on **Open as Web App** if shown, then tap **Add**. See [Apple’s guide](https://support.apple.com/guide/iphone/iphea86e5236/ios).
 2. Launch the icon. Tap **Register** and choose a username and a unique password of at least 12 characters. If you already registered on the shared site, sign in instead.
-3. Tap **+** to add a transaction. For automatic capture, follow [iPhone alerts](#iphone-alerts).
+3. Tap **+** to add a transaction. For automatic capture, follow [Setup for iPhone](docs/setup-iphone.md).
 
 ### Android
 
@@ -49,7 +51,7 @@ Choose **Analytics**, select a bank or all accounts, and use the period controls
 | **Month** | Tap the month heading and select a budget month. With a start day of 10, December includes December 10 through January 9. |
 | **Day** | Pick an exact calendar date. The chart includes that day and the previous five days. |
 
-Change **Profile → Settings → Budget start day** to match payday. Choose **1** for calendar months. This changes reports without moving transaction dates. Use **History → Find a day** to inspect individual entries.
+Under **Profile → Settings → Payday (optional)**, leave **Off · Calendar month** selected to track from the first through the last day of each month. This is the default for new shared accounts. If you prefer a payday cycle, choose a day from 2 to 28. This changes reports without moving transaction dates. Use **History → Find a day** to inspect individual entries.
 
 ## Quick start
 
@@ -83,6 +85,8 @@ Keep using the same browser profile and address to access local records. The loc
 All screenshots use fictional records. The interface supports English and Korean, with light and dark themes.
 
 ## iPhone alerts
+
+**[Setup for iPhone](docs/setup-iphone.md)** includes the encrypted test, Shortcuts actions and per-account key setup.
 
 The optional [BP2 setup](cloud/encryption.md) uses Shortcuts and Scriptable to process supported Korean won notifications on the phone. The sender encrypts the transaction before posting it to a private Cloudflare Worker.
 
@@ -144,3 +148,7 @@ npm run check
 Run `npm run check:sync` from `cloud/` with a compatible Playwright WebKit browser installed to test cross-device restore and conflict handling. Rebuild after editing the sender or parser so the tests exercise the latest generated code.
 
 For changes to notification handling, include a fictional alert and the expected result. Test both a duplicate alert and a separate purchase for the same amount.
+
+---
+
+**[Setup for iPhone](docs/setup-iphone.md)**

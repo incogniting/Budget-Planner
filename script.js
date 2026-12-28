@@ -1254,9 +1254,10 @@ applyFont(currentFont);
 function openSettings() {
     selectedFont = currentFont;
     const picker=document.getElementById("cycleDay");
-    document.getElementById("cycleLabel").textContent=currentLang==="ko"?"예산 시작일":"Budget start day";
+    document.getElementById("cycleLabel").textContent=currentLang==="ko"?"급여일 (선택)":"Payday (optional)";
     picker.replaceChildren(...Array.from({length:28},(_,i)=>new Option(
-        currentLang==="ko"?"매월 "+(i+1)+"일":i===0?"1 · Calendar month":"Day "+(i+1)+" of each month",i+1)));
+        i===0 ? (currentLang==="ko"?"사용 안 함 · 매월 1일부터":"Off · Calendar month") :
+        (currentLang==="ko"?"매월 "+(i+1)+"일":"Day "+(i+1)+" of each month"),i+1)));
     picker.value=cycleDay;
     ["Income","Expenses","Bills","Savings","Debt"].forEach(c=>{
         const el=document.getElementById("goal_input_"+c.toLowerCase()); if(el) el.value=budgetGoals[c]||"";
