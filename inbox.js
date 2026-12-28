@@ -317,6 +317,24 @@ function inboxReconciliation(item) {
     };
 }
 
+// Treat a second channel as corroboration only. Never discard it without
+// a verified reference. Wallet summaries can lack the transaction time.
+function inboxCompanion(bank, other) {
+    if (!bank || !other ||
+        !["SOL Global","Shinhan"].includes(bank.source) ||
+        bank.kind !== "withdrawal" || bank.direction !== "outgoing" ||
+        !["Wallet","Hyundai Card","Shinhan Card"].includes(other.source) ||
+        other.kind !== "payment" || other.direction !== "outgoing" ||
+        bank.amount !== other.amount || bank.currency !== other.currency) return false;
+    const time = inboxEventTime(bank);
+    const second = inboxEventTime(other) ?? (other.source==="Wallet" ? Date.parse(other.receivedAt) : NaN);
+    if (time === null || !Number.isFinite(second) || Math.abs(time-second)>120000) return false;
+    const key = event => (event.merchant || event.counterparty || "").normalize("NFKC")
+        .split(",")[0].replace(/\s/g,"").replace(/^씨유CU/i,"CU").replace(/점$/,"").toLowerCase();
+    const name=key(bank);
+    return name.length>=3 && name===key(other);
+}
+
 function inboxDuplicateCandidates(item) {
     if (!inboxValidAmount(item.amount)) {
         return [];
@@ -333,7 +351,9 @@ function inboxDuplicateCandidates(item) {
 
         for (const row of data) {
             if (
-                !row.metadata &&
+                (!row.metadata ||
+                    (item.source === "Wallet" && inboxCompanion(row.metadata, item)) ||
+                    (row.metadata.source === "Wallet" && inboxCompanion(item, row.metadata))) &&
                 row.id !== item.id &&
                 row.amount === item.amount &&
                 row.date === item.date
@@ -486,6 +506,19 @@ function inboxAutomaticCategory(item) {
         return null;
     }
 
+    if (item.kind === "withdrawal" && item.direction === "outgoing") {
+        if (item.source === "KB" && item.merchant === "KT") return "Bills";
+        if (["SOL Global","Shinhan"].includes(item.source)) {
+            if (/^(?:씨유CU|CU(?:편의점|점|$))/i.test(item.merchant || "")) return "Expenses";
+            // Taxi preauthorizations can reverse almost immediately.
+            if (/^카카오_택시_/.test(item.merchant || "") &&
+                Date.now()-inboxEventTime(item)>=300000) return "Travel";
+        }
+    }
+    if (item.kind === "deposit" && item.direction === "incoming" &&
+        ["KB","SOL Global","Shinhan"].includes(item.source) &&
+        /^(급여|월급|salary|payroll)$/i.test(item.counterparty || "")) return "Income";
+
     if (!(item.merchant || item.counterparty)) {
         return null;
     }
@@ -551,6 +584,7 @@ function inboxCanAutoRecord(item, pending = []) {
             return false;
         }
 
+        if (other.encrypted && inboxCompanion(item, other)) return false;
         const first = inboxEventTime(item);
         const second = inboxEventTime(other);
 
@@ -679,6 +713,9 @@ async function inboxAutoRecord(item, pending, profile) {
             amount: item.amount,
             date: item.date,
             category: inboxAutomaticCategory(item),
+            subcategory: item.kind !== "withdrawal" ? undefined :
+                item.merchant === "KT" ? "Phone" :
+                /^카카오_택시_/.test(item.merchant || "") ? "Taxi" : "Groceries",
             metadata: item
         });
 
@@ -1060,6 +1097,14 @@ async function loadCapture() {
     }
 
     inboxReconciliationHint(capture);
+    if (overlap && capture.direction !== overlap.direction &&
+        [capture.direction,overlap.direction].every(d=>["incoming","outgoing"].includes(d))) {
+        const taxi = capture.accountId && capture.accountId===overlap.accountId &&
+            capture.source===overlap.source && /^카카오_택시_/.test(capture.counterparty || "") &&
+            capture.counterparty===overlap.counterparty;
+        statusLine.textContent += taxi ? " Possible taxi reversal. Verify both entries before recording." :
+            " Possible transfer. Verify both accounts before recording.";
+    }
     inboxShowDetails(capture);
 
     if (typeof required === "boolean") {
@@ -1184,6 +1229,13 @@ function inboxLinkCandidates(item) {
         candidates.set(match.row.id, match.row);
     }
 
+    // A Wallet summary may have no bank timestamp or reference.
+    // Offer a link for review without silently acknowledging the alert.
+    for (const row of inboxDuplicateCandidates(item)) {
+        if (inboxCompanion(row.metadata,item) || inboxCompanion(item,row.metadata)) {
+            candidates.set(row.id,row);
+        }
+    }
     return Array.from(candidates.values());
 }
 
