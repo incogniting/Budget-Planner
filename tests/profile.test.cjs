@@ -56,7 +56,7 @@ test("dashboard boots, registers and opens an encrypted profile",async()=>{
     const element = id => {
         if (!elements.has(id)) elements.set(id,new Proxy({
             style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop,contains:noop},
-            value:"", dataset:{}, options:[], children:[], querySelectorAll:()=>[],
+            value:"", parentElement:{}, previousElementSibling:{}, querySelector:element, dataset:{}, options:[], children:[], querySelectorAll:()=>[],
             getContext:()=>new Proxy({},{get:()=>noop})
         },{get:(obj,k)=>obj[k]??noop}));
         return elements.get(id);
@@ -65,7 +65,7 @@ test("dashboard boots, registers and opens an encrypted profile",async()=>{
         localStorage:context.localStorage, requestAnimationFrame:noop,clearTimeout:noop,setTimeout:noop,
         document:{body:element("body"),documentElement:element("html"),addEventListener:noop,
             getElementById:element,querySelectorAll:()=>[],querySelector:element,createElement:element}});
-    browser.window=browser;
+    browser.Option=class {constructor(text,value){this.text=text;this.value=value}}; browser.window=browser;
     browser.addEventListener=noop;
     vm.runInContext(read("profile.js")+"\n"+app,browser);
     element("regUser").value="Demo User";

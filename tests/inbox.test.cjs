@@ -41,7 +41,7 @@ test("Shortcut POST to PHP, review, save and acknowledge",async t=>{
     const fields = {};
     const browser = vm.createContext({
         document:{addEventListener(){},getElementById:id=>fields[id]??={style:{},addEventListener(){},querySelectorAll:()=>[]}},
-        activeProfile:{},setInterval(){},showToast(){},
+        activeProfile:{},getReconciliation:()=>({accounts:[],events:[]}),cloudSaved:async()=>true,confirm:()=>true,setInterval(){},showToast(){},
         fetch:(_,opts)=>fetch(url,opts), getSession:()=>true, currentCurrency:"₩",
         data:[],save:async()=>false,render:()=>{}
     });
