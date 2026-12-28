@@ -37,6 +37,19 @@ const assert=require("node:assert/strict");
                 goView("analytics");
                 const result=[cycleDay,reportMonth("2026-01-09"),reportMonth("2026-01-10"),reportEnd("2025-12"),
                     trendSeries(data,["2025-12"])[0].Expenses,ui("cycleInsights").children.length,ui("cashOut").textContent];
+                const check=(unit,id,value,expected)=>{
+                    document.querySelector('[data-grain="'+unit+'"]').click();
+                    ui(id).value=value;
+                    ui(id).onchange();
+                    if(!ui("cashOut").textContent.includes(expected) ||
+                        !ui("trendGrid").querySelector("strong").textContent.includes(expected))
+                        throw Error(unit+" totals mismatch");
+                };
+                check("year","analysisYear","2026","700");
+                check("day","analysisDay","2026-01-09","300");
+                if(!ui("trendRange").textContent.startsWith("2026-01-04"))throw Error("Day range");
+                document.querySelector('[data-grain="month"]').click();
+                if(!ui("cashOut").textContent.includes("500"))throw Error("Month restore");
                 goView("history");
                 result.push(ui("historyRows").children.length);
                 ui("historyDate").value="2026-01-10";ui("historyDate").onchange();

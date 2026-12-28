@@ -506,3 +506,12 @@ body.signed-in.light-mode {--bg:#f5f8fb;--surface-2:#eef4f6;--text:#101e33;--bor
     #publicHeader .header-nav {display:none}
     #loginPage {padding-top:8px}
 }
+
+#analysisDates {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
+#analysisDates div {display:flex;padding:4px;border-radius:14px;background:var(--surface);border:1px solid var(--border)}
+#analysisDates button {color:var(--muted);font-weight:600;min-height:42px;padding:0 18px;border-radius:10px}
+#analysisDates button[aria-pressed=true] {background:#08634f;color:white}
+#analysisDates input,#analysisDates select {color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;font-size:16px;min-height:44px;max-width:100%;padding:8px 12px}
+#analysisDates [hidden],#period:disabled .glyph {display:none}
+#period:disabled {opacity:1;cursor:default}
+@media(max-width:600px){#analysisDates>* {width:100%}#analysisDates button{flex:1;padding:0 8px}}

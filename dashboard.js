@@ -85,6 +85,7 @@ function startDashboard(){
         } else goView("history",el.dataset.quick);
     });
     setupMonths();
+    setupAnalysisDates();
     ui("historyDate").onchange=()=>{
         const day=ui("historyDate").value;
         if(day) currentFilter=reportMonth(day);
@@ -100,9 +101,54 @@ function startDashboard(){
     selectView("home");
 }
 
+let grain="month";
+function analyticsKey(date){
+    return grain==="year"?date.slice(0,4):grain==="day"?date:reportMonth(date);
+}
+function analyticsPeriod(){
+    if(grain==="day") return ui("analysisDay").value;
+    if(grain==="year") return ui("analysisYear").value;
+    return currentFilter;
+}
+function setupAnalysisDates(){
+    const year=ui("analysisYear"),day=ui("analysisDay");
+    day.value=today();
+    const now=day.value.slice(0,4);
+    const years=new Set(Array.from({length:16},(_,i)=>String(+now+1-i)));
+    for(const row of data)years.add(row.date.slice(0,4));
+    for(const payment of Object.values(debtPayments).flat())years.add(payment.date.slice(0,4));
+    year.replaceChildren(...[...years].sort().reverse().map(y=>new Option(y,y)));
+    year.value=now;
+    year.onchange=day.onchange=()=>{
+        if(!day.value)day.value=today();
+        render();
+    };
+    document.querySelectorAll("[data-grain]").forEach(button=>button.onclick=()=>{
+        grain=button.dataset.grain;
+        if(grain==="month"&&!currentFilter)currentFilter=reportMonth(today());
+        render();
+    });
+}
+function paintAnalysisDates(){
+    const ko=currentLang==="ko";
+    const labels=ko?{year:"연도",month:"월",day:"일"}:{year:"Year",month:"Month",day:"Day"};
+    document.querySelectorAll("[data-grain]").forEach(button=>{
+        button.textContent=labels[button.dataset.grain];
+        button.setAttribute("aria-pressed",String(grain===button.dataset.grain));
+    });
+    ui("analysisYear").hidden=grain!=="year";
+    ui("analysisDay").hidden=grain!=="day";
+    if(grain!=="month"){
+        ui("periodTitle").textContent=grain==="year"?analyticsPeriod():weekdayDate(analyticsPeriod());
+        ui("periodDates").textContent="";
+    }
+    ui("period").disabled=grain!=="month";
+}
 function selectView(view){
+    ui("period").disabled=false;
     sectionName=view;
     ui(view==="analytics"?"analyticsView":"homeView").prepend(document.querySelector(".balanceCard"));
+    if(view==="analytics")ui("analyticsView").prepend(ui("analysisDates"));
     for(const key of sections)ui(key+"View").hidden=key!==view;
     document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-current",el.dataset.view===view?"page":"false"));
     document.body.dataset.view=view;
@@ -239,7 +285,7 @@ function paintDashboard(records,totals,left,repayments){
     updateBadge();
     plotBalance(records,repayments);
     if(sectionName==="home") paintAccounts(records);
-    if(sectionName==="analytics"){paintInsights(records,totals,left);paintTrends();}
+    if(sectionName==="analytics"){paintAnalysisDates();paintInsights(records,totals,left);paintTrends();}
     const sorted=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
     ledger("recentRows",sorted.slice(0,4));
     paintBills();
@@ -407,13 +453,13 @@ function paintAccounts(records){
         list.append(link);
     }
 }
-function trendSeries(rows,months){
+function trendSeries(rows,months,key=reportMonth){
     return months.map(month=>{
         const totals={Income:0,Expenses:0,Travel:0,Bills:0,Savings:0,Debt:0,Groceries:0,Food:0,Shopping:0,Health:0,Other:0};
         for(const row of rows){
-            const date=reportMonth(row.date);
+            const date=key(row.date);
             if(row.category==="Debt"&&date<=month){
-                const paid=(debtPayments[row.id]||[]).reduce((s,p)=>s+(reportMonth(p.date)<=month?p.amount:0),0);
+                const paid=(debtPayments[row.id]||[]).reduce((s,p)=>s+(key(p.date)<=month?p.amount:0),0);
                 totals.Debt+=Math.max(0,row.amount-paid);
             }else if(date===month){
                 if(row.category==="Expenses") totals[row.subcategory||"Other"]+=row.amount;
@@ -428,6 +474,7 @@ function paintInsights(records,totals,left){
     const box=ui("cycleInsights"), ko=currentLang==="ko";
     box.replaceChildren();
     function metric(title,value,detail,filter){
+        if(grain!=="month")filter=null;
         const el=document.createElement(filter?"button":"div");
         if(filter)el.onclick=()=>goView("history",filter);
         for(const [tag,text] of [["span",title],["strong",privateAmounts?"••••":value],["small",detail]]){
@@ -437,7 +484,7 @@ function paintInsights(records,totals,left){
         }
         box.append(el);
     }
-    const live=currentFilter===reportMonth(today());
+    const live=grain==="month" && currentFilter===reportMonth(today());
     if(live){
         const days=(Date.parse(reportEnd(currentFilter))-Date.parse(today()))/86400000+1;
         metric(ko?"하루 사용 가능액":"Available per day",cash(Math.max(0,left)/days),
@@ -453,15 +500,24 @@ function paintInsights(records,totals,left){
     }
     const top=[...sums].sort((a,b)=>b[1]-a[1])[0];
     metric(ko?"최대 지출":"Largest spending category",top?cash(top[1]):"—",
-        top&&!privateAmounts?(expenseLabel(top[0])||t(top[0].toLowerCase()))+" ›":(ko?"환불 전":"Before refunds"),top?.[0]);
+        top&&!privateAmounts?(expenseLabel(top[0])||t(top[0].toLowerCase()))+(grain==="month"?" ›":""):(ko?"환불 전":"Before refunds"),top?.[0]);
 }
 function paintTrends(){
-    const end=new Date((currentFilter||reportMonth(today()))+"-01T12:00:00");
-    const dates=Array.from({length:6},(_,i)=>new Date(end.getFullYear(),end.getMonth()+i-5,1));
-    const months=dates.map(d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
+    const selected=analyticsPeriod()||reportMonth(today());
+    const months=Array.from({length:6},(_,i)=>{
+        if(grain==="year")return String(+selected+i-5);
+        if(grain==="month")return monthShift(selected,i-5);
+        const d=new Date(selected+"T00:00:00Z");
+        d.setUTCDate(d.getUTCDate()+i-5);
+        return d.toISOString().slice(0,10);
+    });
     const bank=ui("bankFilter").value;
-    const series=trendSeries(data.filter(r=>bank==="all"||bankGroup(r)===bank),months);
-    const fmtMonth=d=>d.toLocaleDateString(localeCode(),{month:"short"});
+    const series=trendSeries(data.filter(r=>bank==="all"||bankGroup(r)===bank),months,analyticsKey);
+    const fmtMonth=m=>grain==="year"?m:grain==="day"?m.slice(-2):
+        new Date(m+"-01T12:00:00").toLocaleDateString(localeCode(),{month:"short"});
+    const headings=currentLang==="ko"?{year:"6년 추이",month:"6개월 추이",day:"6일 추이"}:
+        {year:"Six-year trends",month:"Six-month trends",day:"Six-day trends"};
+    document.querySelector(".trendHeader h2").textContent=headings[grain];
     ui("trendRange").textContent=months[0]+" – "+months[5];
     const grid=ui("trendGrid");
     let breakdown=ui("breakdown");
@@ -499,7 +555,7 @@ function paintTrends(){
         const ko=currentLang==="ko";
         const title=children&&key==="Other"?(ko?"기타 및 미분류":"Other & general"):expenseLabel(key)?expenseLabel(key):key==="Expenses"?(ko?"기타 지출 · 교통 제외":"Expenses · excl. travel"):key==="Debt"?(ko?"남은 부채":"Debt remaining"):t(key.toLowerCase());
         card.innerHTML='<summary><span>'+esc(title)+'</span><strong>'+esc(cash(values[5]))+'</strong><svg aria-hidden="true" viewBox="0 0 260 102"><path d="M0 14H260M0 53H260M0 92H260" stroke="var(--border)" stroke-dasharray="4 4"/>'+
-            (privateAmounts?"":chart)+'</svg><div>'+dates.map(d=>'<small>'+fmtMonth(d)+'</small>').join("")+'</div></summary>'+
+            (privateAmounts?"":chart)+'</svg><div>'+months.map(d=>'<small>'+fmtMonth(d)+'</small>').join("")+'</div></summary>'+
             months.map((m,i)=>'<p>'+m+'<b>'+esc(cash(values[i]))+'</b></p>').join("");
         grid.append(card);
     }
