@@ -142,7 +142,7 @@ test("Full account number rejected", () => {
             ...kb,
             aliases: [{
                 source: "KB",
-                accountId: "999000000000111"
+                accountId: "999000123456111"
             }]
         })
     );
@@ -294,12 +294,12 @@ test("Equivalent masked aliases cannot claim another account", () => {
     const input = {...kb, aliases:[{source:"KB",accountId:"999****111"}]};
     assert.throws(() => context.prepareMapping(input,[kb]));
     assert.equal(context.prepareMapping(input, [kb], kb.id).aliases[0].accountId, "999-****-111");
-    assert.throws(() => context.prepareMapping({...input,name:"005-12345-6789"}, []));
+    assert.throws(() => context.prepareMapping({...input,name:"999-12345-6789"}, []));
     assert.equal(context.prepareMapping(input, []).aliases[0].accountId,"999-****-111");
 });
 
 test("Ambiguous older aliases are not resolved to the first account", () => {
-    currentState = state([kb, {...kb,id:"second",aliases:[{source:"KB",accountId:"005222-**-111"}]}]);
+    currentState = state([kb, {...kb,id:"second",aliases:[{source:"KB",accountId:"999222-**-111"}]}]);
     assert.equal(context.resolveMappedAccount("KB","999-****-111"),null);
 });
 

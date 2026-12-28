@@ -24,7 +24,7 @@ const cases = [
     ["Bullet masking", "••••1234", true],
     ["Circle masking", "●●●●1234", true],
     ["Masked last three digits", "***111", true],
-    ["Full account number", "999000-000000-111", false],
+    ["Full account number", "999000-123456-111", false],
     ["Full card number", "1234-5678-9012-3456", false],
     ["Unmasked short identifier", "1234", false],
     ["Empty identifier", "", false],
