@@ -2,8 +2,6 @@
 node_modules/
 
 # Generated builds
-/cloud/public/
-/cloud/.wrangler/
 Budget Seal*
 receiver-public-key.txt
 /cloud/Connect Budget Planner.cmd
@@ -63,3 +61,9 @@ budget-backup*.json
 credentials.json
 secrets.json
 .envrc
+
+# Cloudflare builds, local state and environment files at any depth under cloud/
+/cloud/**/public/
+/cloud/**/.wrangler/
+/cloud/**/.dev.vars*
+/cloud/**/.env*
