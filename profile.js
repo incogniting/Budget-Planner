@@ -1,4 +1,4 @@
-﻿
+
 let activeProfile = null;
 let pendingWrites = 0;
 let writes = Promise.resolve();
@@ -157,6 +157,38 @@ function isValidMaskedAccountId(value) {
         digits.length <= 10 &&
         masks.length >= 2
     );
+}
+
+// Only use contiguous visible ends. A hidden digit must never be guessed.
+function maskedIdentifier(value) {
+    if (!isValidMaskedAccountId(value)) return null;
+    const compact = value.trim().replace(/-/g, "");
+    const first = compact.match(/^\d{1,3}/)?.[0] || "";
+    const last = compact.match(/\d{1,4}$/)?.[0] || "";
+    if (first.length + last.length < 3) return null;
+    return first ? first + "-****" + (last ? "-" + last : "") : "****" + last;
+}
+
+function accountMaskOwners(source, mask, accounts) {
+    if (!mask) return [];
+    return accounts.filter(account => account.aliases.some(alias =>
+        alias.source === source && maskedIdentifier(alias.accountId) === mask
+    ));
+}
+
+function prepareMapping(input, accounts, editingId) {
+    if (/(?:\d[\s.-]*){8}/.test(input.name.normalize("NFKC"))) {
+        throw Error("Use a nickname without account or card numbers.");
+    }
+    const aliases = input.aliases.map(alias => {
+        const mask = maskedIdentifier(alias.accountId);
+        if (!mask) throw Error("Use only the visible digits from a masked notification.");
+        if (accountMaskOwners(alias.source, mask, accounts).some(a => a.id !== editingId)) {
+            throw Error("This source and masked ID already identify another account.");
+        }
+        return {source:alias.source, accountId:mask};
+    });
+    return {...input, aliases};
 }
 
 function validateAccountMapping(input) {
@@ -370,13 +402,8 @@ function resolveMappedAccount(source, accountId) {
         return null;
     }
 
-    return getReconciliation().accounts.find(
-        account => account.aliases.some(
-            alias =>
-                alias.source === source &&
-                alias.accountId === accountId
-        )
-    ) || null;
+    const matches = accountMaskOwners(source, maskedIdentifier(accountId), getReconciliation().accounts);
+    return matches.length === 1 ? matches[0] : null;
 }
 
 function sameMappedAccount(first, second) {
@@ -411,6 +438,7 @@ function sameMappedAccount(first, second) {
 
 function addAccountMapping(input) {
     const state = getReconciliation();
+    input = prepareMapping(input, state.accounts);
 
     const account = validateAccountMapping({
         ...input,
@@ -432,6 +460,7 @@ function addAccountMapping(input) {
 
 function updateAccountMapping(id, input) {
     const state = getReconciliation();
+    input = prepareMapping(input, state.accounts, id);
 
     if (!state.accounts.some(a => a.id === id)) {
         throw Error("Account not found");
