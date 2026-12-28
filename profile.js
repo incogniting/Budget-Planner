@@ -664,6 +664,12 @@ function validRentMonths(value) {
     ))] : [];
 }
 
+function validStartDay(value){
+    return Number.isInteger(value) && value>=1 && value<=28 ? value :
+        (typeof friends==="undefined" ? 10 : 1);
+}
+let cycleDay=validStartDay();
+
 function snapshot() {
     return {
         version: 1,
@@ -671,6 +677,7 @@ function snapshot() {
         payments: debtPayments,
 
         settings: {
+            cycleDay,
             paidRentMonths,
             budgetGoals,
             savingsGoals: savingsGoalsList,
@@ -691,6 +698,7 @@ function restoreState({
 
     debtPayments = payments;
 
+    cycleDay=validStartDay(settings.cycleDay);
     paidRentMonths = validRentMonths(settings.paidRentMonths);
     budgetGoals = settings.budgetGoals ?? {
         Income: 0,
@@ -1035,6 +1043,7 @@ function parseBackup(input) {
         payments: history,
 
         settings: {
+            cycleDay: validStartDay(settings.cycleDay),
             paidRentMonths: validRentMonths(settings.paidRentMonths),
             budgetGoals: targets,
             savingsGoals: goals,
