@@ -153,7 +153,9 @@ if (
         notificationText.replace(/[\\s\\u200B-\\u200D\\uFEFF]+/g, "")
     ) ||
     failedPattern.test(notificationText) ||
-    !transactionPattern.test(notificationText)
+    /환율동향|주간환율전망|\\(광고\\)/.test(notificationText) ||
+    (!transactionPattern.test(notificationText) &&
+        !(/^(?:Apple )?Wallet$/i.test(input.source.trim()) && /₩\\s*\\d/.test(notificationText)))
 ) {
     Script.setShortcutOutput("SKIP");
     Script.complete();
@@ -387,7 +389,7 @@ function setupEncryption(required,verified,locked){
         const key=nacl.box.keyPair.fromSecretKey(decode(activeProfile.receiver)).publicKey;
         try {
             await navigator.clipboard.writeText(makeSenderV2(base64(key)));
-            el("setupInfo").textContent="BP2 sender copied. Paste into Scriptable as Budget Seal. Pass JSON containing source, text, eventId and receivedAt. Send only the encrypted output as sealed.";
+            el("setupInfo").textContent="BP2 sender copied. Paste into Scriptable as Budget Seal. Pass source and text as JSON. eventId and receivedAt are optional. Send only the encrypted output as sealed.";
         } catch {el("setupInfo").textContent="Allow clipboard access and try again.";}
     };
     el("requireEncryption").onclick=()=>runInbox(async()=>{

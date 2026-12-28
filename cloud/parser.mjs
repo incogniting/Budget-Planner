@@ -284,13 +284,13 @@ function labelledValue(text, labels) {
 
 function extractKBParty(text) {
     const match = text.match(
-        /[0-9*•●-]{4,30}[ \t]+(.+?)[ \t]+(?:스마트폰출금|스마트폰입금|출금|입금|이체|송금)[ \t]*[0-9]/i
+        /[0-9*•●-]{4,30}[ \t]+(.+?)[ \t]+(?:스마트폰출금|스마트폰입금|전자금융입금|FBS출금|출금|입금|이체|송금)[ \t]*[0-9]/i
     );
 
     return match ? cleanParty(match[1]) : null;
 }
 function extractParties(text, source, kind) {
-    const sender = labelledValue(
+    let sender = labelledValue(
         text,
         "보낸분|보낸사람|입금자|송금인|sender|from"
     );
@@ -300,17 +300,33 @@ function extractParties(text, source, kind) {
         "받는분|받는사람|수취인|출금처|recipient|to"
     );
 
+    // These formats put the party inline, without a label.
+    const sol = ["Shinhan","SOL Global"].includes(source)
+        ? text.match(/(?:^|\s)(입금|출금)\s*[\d,]+\s*원\s+([^\n*•●]{1,60}?)\s+\d{3}-[*•●]{2,}-[*•●\d]+(?:\s|$)/)
+        : null;
+    const kbDebit = source === "KB" && /\bKT\d{4,}\s+FBS출금\s*[\d,]+\s*잔액/i.test(text);
+    const inline = sol && !/\d{5}|잔액|인증|비밀번호/.test(sol[2]) ? cleanParty(sol[2]) : null;
+    if (!sender && kind === "deposit" && sol?.[1] === "입금" &&
+        /^(급여|월급|salary|payroll)$/i.test(inline || "")) sender = inline;
+    const shop = kind === "withdrawal" && sol?.[1] === "출금" &&
+        /^(?:씨유CU|CU(?:편의점|점|$)|카카오_택시_)/i.test(inline || "") ? inline : null;
     const merchant = labelledValue(
         text,
         "가맹점|사용처|상호|merchant|store"
-    );
+    ) || shop || (kbDebit && kind === "withdrawal" ? "KT" : null);
 
     const description = labelledValue(
         text,
         "적요|거래내용|내용|description|counterparty"
     );
 
-    let fallback = source === "KB" ? extractKBParty(text) : null;
+    let fallback = inline || (source === "KB" ? extractKBParty(text) : null);
+    if (source === "Wallet") {
+        fallback = cleanParty(text.match(/(?:^|\n)([^,\n₩]{1,60})(?:,[^\n₩]*)?\s*₩\s*[\d,]+/)?.[1] || "");
+    }
+    if (source === "KakaoTalk" && /신한은행/.test(text)) {
+        fallback = cleanParty(text.match(/원\s*\(([^()\n]{1,60})\)/)?.[1] || "");
+    }
 
     const lines = text.split("\n")
         .map(line => line.trim())
@@ -320,7 +336,7 @@ function extractParties(text, source, kind) {
         const line = lines[i];
 
         if (
-            /잔액|잔고|누적|한도|balance|available/i.test(line) ||
+            /₩|잔액|잔고|누적|한도|balance|available/i.test(line) ||
             /KRW|[0-9,]+\s*원/i.test(line) ||
             /\d{1,2}:\d{2}/.test(line) ||
             /승인|입금|출금|결제|일시불|approval/i.test(line) ||
@@ -390,7 +406,9 @@ export function parseNotification({
         throw Error("Invalid event ID");
     }
 
-    const kind = detectType(body, bank);
+    const detected = detectType(body, bank);
+    const kind = bank === "Wallet" && detected === "unknown" && /₩\s*\d/.test(body)
+        ? "payment" : detected;
     const direction = detectDirection(kind, body);
 
     const { amount, ambiguous, foreign } = extractAmount(body, bank);
@@ -414,6 +432,9 @@ export function parseNotification({
         reviewReasons.push("non_posted_transaction");
     }
 
+    if (/미승인|승인취소요청|처리중|거래중지|승인불가|취소예정|보류|실패|거절|예정|pending|declined|failed/i.test(compact)) {
+        if (!reviewReasons.includes("non_posted_transaction")) reviewReasons.push("non_posted_transaction");
+    }
     if (bank === "Unknown") {
         reviewReasons.push("unknown_source");
     }

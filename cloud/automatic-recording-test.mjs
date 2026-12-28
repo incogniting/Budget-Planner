@@ -34,6 +34,7 @@ for (const name of [
     "inboxValidAmount",
     "inboxEventTime",
     "inboxAutomaticCategory",
+    "inboxCompanion",
     "inboxCanAutoRecord"
 ]) {
     vm.runInContext(extract(name), context);
