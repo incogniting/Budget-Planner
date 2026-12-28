@@ -22,6 +22,8 @@ function sealAlertV2(text, recipient) {
             new Date().toISOString()
     });
 
+    if (event.reviewReasons.includes("non_posted_transaction")) return "SKIP";
+
     const message = new TextEncoder().encode(
         JSON.stringify({
             event,
@@ -147,6 +149,9 @@ const transactionPattern =
 
 if (
     securityPattern.test(notificationText) ||
+    /OTP|인증번호|인증코드|비밀번호|verificationcode|securitycode|onetimepassword|authenticationcode/i.test(
+        notificationText.replace(/[\\s\\u200B-\\u200D\\uFEFF]+/g, "")
+    ) ||
     failedPattern.test(notificationText) ||
     !transactionPattern.test(notificationText)
 ) {
@@ -199,6 +204,12 @@ const code =
     "})()";
 
 const result = await page.evaluateJavaScript(code);
+
+if (result === "SKIP") {
+    Script.setShortcutOutput(result);
+    Script.complete();
+    return;
+}
 
 if (
     typeof result !== "string" ||
