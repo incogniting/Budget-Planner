@@ -288,11 +288,13 @@ body.signed-in.light-mode {
 
 .mappingAlias {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: minmax(0,1fr) minmax(204px,1.5fr) auto;
     align-items: center;
     gap: 8px;
     margin: 10px 0;
 }
+.aliasDigits {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;color:var(--muted)}
+.mappingAlias .aliasDigits input {padding:10px 4px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 
 .mappingAlias input,
 .mappingAlias select {
@@ -405,3 +407,71 @@ body.signed-in.light-mode {
     margin: 0;
 }
 
+
+/* Banking overview */
+body.signed-in.light-mode {--bg:#f5f8fb;--surface-2:#eef4f6;--text:#101e33;--border:#dce5ec;--wash:#d9f8ef;--mint:#006b54}
+.shell .balanceCard {color:#fff;background:radial-gradient(circle at 85% 130%,#107561,transparent 48%),linear-gradient(112deg,#073832,#045246);border:1px solid #21665c;border-radius:22px;box-shadow:0 8px 18px #002b2510}
+.balanceCard #privacy,.balanceCard .flows {color:#e4fffa}
+.balanceCard #cashIn {color:#77f6ce}
+.balanceCard #cashOut {color:#ffb5a2}
+.balanceCard #net {font-weight:750;font-variant-numeric:tabular-nums}
+#primaryNav button[aria-current=page] {background:var(--wash);border-radius:14px}
+.homeGrid {grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);align-items:start}
+.homeGrid .shortcuts {grid-column:1/-1;grid-row:1;background:none;border:none;padding:0}
+.shortcuts h2 {display:none}
+#quickLinks {grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+#quickLinks button {background:var(--surface);padding:15px 2px}
+#quickLinks button .glyph {color:var(--mint)}
+#accountDeck {grid-column:1/-1;grid-row:2;width:100%;min-width:0}
+#cardRail {display:grid;grid-auto-flow:column;grid-auto-columns:calc(25% - 9px);gap:12px;overflow-x:auto;scroll-snap-type:x proximity;margin:12px 0 0;padding:0 0 4px;scrollbar-width:thin}
+#cardRail .bankTile {scroll-snap-align:start;background:var(--surface);border:1px solid var(--border);box-shadow:inset 4px 0 var(--bank,var(--mint));border-radius:16px;min-width:0;display:grid;align-content:start;text-align:left;gap:5px;padding:16px;overflow-wrap:anywhere}
+#cardRail .bankTile:hover {border-color:var(--bank,var(--mint))}
+.bankTile strong {display:flex;align-items:center;gap:6px;line-height:1.2}
+.bankTile small {color:var(--muted);font-size:12px}
+.bankTile b {font-size:clamp(17px,1.6vw,22px);margin-top:6px;letter-spacing:-.04em}
+.bankTile .glyph {color:var(--bank);width:20px}
+.homeGrid .recent {grid-row:auto}
+#bankChoices .ledgerRow {border:0;background:transparent;color:inherit;font:inherit;display:grid;grid-template-columns:1fr auto;min-width:0;padding:10px 0}
+#bankChoices .ledgerRow i {display:none}
+#bankChoices .ledgerRow span {overflow-wrap:anywhere}
+.trendHeader {margin:24px 0 14px;flex-wrap:wrap;gap:6px}
+#trendRange {font-size:13px;color:var(--muted)}
+#trendGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+#trendGrid details,#moreStats {border-radius:18px;background:var(--surface);border:1px solid var(--border);padding:clamp(14px,1.5vw,22px);overflow-wrap:anywhere}
+#trendGrid summary {display:block;list-style:none;cursor:pointer}
+#trendGrid summary::-webkit-details-marker {display:none}
+#trendGrid summary span {display:flex;align-items:center;gap:8px;font-size:15px;font-weight:650}
+#trendGrid summary span:before {content:"";width:9px;height:9px;border-radius:50%;background:var(--plot);flex:none}
+#trendGrid summary span:after {content:"+";margin-left:auto;color:var(--muted)}
+#trendGrid details[open] summary span:after {content:"−"}
+#trendGrid strong {display:block;font-size:clamp(23px,2vw,32px);letter-spacing:-.04em;margin:6px 0 12px}
+#trendGrid svg {width:100%;color:var(--plot)}
+#trendGrid summary div {display:grid;grid-template-columns:repeat(6,1fr);text-align:center;color:var(--muted);font-size:14px}
+#trendGrid p {display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:14px;border-top:1px solid var(--border);padding-top:8px;margin:10px 0 0}
+#moreStats {margin-top:18px}
+#moreStats summary {cursor:pointer;font-weight:650}
+#moreStats[open] summary {margin-bottom:16px}
+@media(max-width:1140px){
+ #cardRail {grid-auto-columns:calc(33.333% - 8px)}
+ #trendGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+ #accountDeck {order:-1}
+ #cardRail {grid-auto-columns:calc(50% - 5px);gap:10px}
+ #cardRail .bankTile {padding:12px 9px 12px 13px;font-size:13px}
+ .bankTile .glyph {width:17px;height:17px}
+ .homeGrid {align-items:stretch}
+ .homeGrid .upcoming {order:1}
+ #quickLinks {gap:7px}
+ #quickLinks button {font-size:12px;min-height:68px;padding:10px 1px}
+ #primaryNav button[aria-current=page] {background:none}
+ #trendGrid {gap:10px}
+ #trendGrid details {padding:12px 9px;border-radius:14px}
+ #trendGrid summary span {font-size:12px;gap:4px;min-height:32px}
+ #trendGrid strong {font-size:clamp(16px,4.7vw,22px)}
+ #trendGrid summary div {font-size:10px}
+ #trendGrid details[open] {grid-column:1/-1}
+ #trendGrid details[open] summary div {font-size:15px}
+ .shell .balanceCard {margin-bottom:15px}
+}
+@media(max-width:359px){#trendGrid {grid-template-columns:1fr}#cardRail {grid-auto-columns:74%}}

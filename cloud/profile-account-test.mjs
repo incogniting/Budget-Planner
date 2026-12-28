@@ -1,4 +1,4 @@
-﻿import fs from "node:fs";
+import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 
@@ -28,6 +28,9 @@ for (const name of [
     "reconciliationText",
     "emptyReconciliation",
     "isValidMaskedAccountId",
+    "maskedIdentifier",
+    "accountMaskOwners",
+    "prepareMapping",
     "validateAccountMapping",
     "validateReconciliation",
     "resolveMappedAccount",
@@ -278,4 +281,26 @@ test("Conflicting account update rejected without mutation", () => {
     assert.equal(JSON.stringify(currentState), before);
 });
 
-console.log("\nAll 21 profile account tests passed.");
+test("Only visible ends retained, including leading zeros", () => {
+    const mask = context.maskedIdentifier;
+    assert.equal(mask("999000-**-***111"), "999-****-111");
+    assert.equal(mask("1234-****-****-5678"), "123-****-5678");
+    assert.equal(mask("001-•••-0004"), "001-****-0004");
+    assert.equal(mask("****1234"), "****1234");
+    assert.equal(mask("1234567890123456"), null);
+});
+
+test("Equivalent masked aliases cannot claim another account", () => {
+    const input = {...kb, aliases:[{source:"KB",accountId:"999****111"}]};
+    assert.throws(() => context.prepareMapping(input,[kb]));
+    assert.equal(context.prepareMapping(input, [kb], kb.id).aliases[0].accountId, "999-****-111");
+    assert.throws(() => context.prepareMapping({...input,name:"005-12345-6789"}, []));
+    assert.equal(context.prepareMapping(input, []).aliases[0].accountId,"999-****-111");
+});
+
+test("Ambiguous older aliases are not resolved to the first account", () => {
+    currentState = state([kb, {...kb,id:"second",aliases:[{source:"KB",accountId:"005222-**-111"}]}]);
+    assert.equal(context.resolveMappedAccount("KB","999-****-111"),null);
+});
+
+console.log("\nAll 24 profile account tests passed.");

@@ -1,4 +1,4 @@
-﻿
+
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
@@ -37,6 +37,8 @@ const context = vm.createContext({
     resolveMappedAccount: () => null
 });
 
+const profile = fs.readFileSync("../profile.js","utf8");
+vm.runInContext(profile.slice(profile.indexOf("function isValidMaskedAccountId("),profile.indexOf("function prepareMapping(")),context);
 vm.runInContext(
     source.slice(start, end),
     context
@@ -243,6 +245,17 @@ test("Empty ledger produces no matches", () => {
 console.log(
     "\nAll 14 inbox reconciliation tests passed."
 );
+
+const legacy = {...original, accountId:"999000-**-***111", fromAccount:"999000-**-***111"};
+const limited = context.inboxMaskedEvent(legacy);
+assert.equal(limited.accountId,"999-****-111");
+assert.equal(limited.fromAccount,"999-****-111");
+assert.equal(legacy.accountId,"999000-**-***111");
+assert.ok(context.inboxSameEvent(legacy,limited));
+const unsafe = context.inboxMaskedEvent({...original,accountId:"1234567890123456"});
+assert.equal(unsafe.accountId,null);
+assert.equal(unsafe.status,"review");
+console.log("Masked capture and legacy matching passed.");
 
 
 

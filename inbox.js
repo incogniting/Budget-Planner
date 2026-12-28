@@ -1,4 +1,4 @@
-﻿
+
 const inboxField = id => document.getElementById(id);
 const phoneDialog = inboxField("phoneInbox");
 const statusLine = inboxField("inboxStatus");
@@ -206,6 +206,19 @@ function inboxEventTime(item) {
     return Number.isFinite(time) ? time : null;
 }
 
+function inboxMaskedEvent(event) {
+    const safe = {...event};
+    for (const key of ["accountId","fromAccount","toAccount"]) {
+        if (!event[key]) continue;
+        safe[key] = maskedIdentifier(event[key]);
+        if (!safe[key]) {
+            safe.status = "review";
+            safe.reviewReasons = [...(safe.reviewReasons || []),"invalid_account_mask"];
+        }
+    }
+    return safe;
+}
+
 function inboxSameEvent(first, second) {
     if (
         first?.schemaVersion !== 2 ||
@@ -232,6 +245,8 @@ function inboxSameEvent(first, second) {
         "referenceNamespace"
     ];
 
+    first = inboxMaskedEvent(first);
+    second = inboxMaskedEvent(second);
     return fields.every(
         field =>
             (first[field] ?? null) ===
@@ -274,12 +289,19 @@ function inboxReconciliation(item) {
         });
     }
 
+    // Compare old masked forms without rewriting historical transactions.
+    const accounts = state.accounts.map(account => ({
+        ...account,
+        aliases:account.aliases.map(alias => ({
+            ...alias, accountId:maskedIdentifier(alias.accountId)
+        })).filter(alias => alias.accountId)
+    }));
     const result = window.BPReconciliation.reconcileEvent(
-        item,
+        inboxMaskedEvent(item),
         Array.from(evidence.values()).map(
-            entry => entry.metadata
+            entry => inboxMaskedEvent(entry.metadata)
         ),
-        state.accounts
+        accounts
     );
 
     const matches = result.matches
@@ -427,7 +449,7 @@ function inboxShowDetails(item) {
         "Counterparty: " +
             (item.counterparty || "Unknown"),
         "Account: " +
-            (item.accountId || "Unknown"),
+            (maskedIdentifier(item.accountId) || "Unknown"),
         "From: " +
             (item.fromAccount || "Unknown"),
         "To: " +
@@ -780,6 +802,11 @@ async function loadCapture() {
         ) return;
 
         if (item.schemaVersion === 2) {
+            item = inboxMaskedEvent(item);
+            if (accountMaskOwners(item.source,item.accountId,getReconciliation().accounts).length > 1) {
+                item.status = "review";
+                item.reviewReasons = [...(item.reviewReasons || []),"ambiguous_account"];
+            }
             const journal = inboxJournalMatch(item);
 
             if (journal) {
@@ -1652,8 +1679,9 @@ if (choice.action === "cancel") {
                     "User confirmed duplicate notification.";
 
             } else {
-                const category =
-                    inboxField("inboxCategory").value;
+                const selected = inboxField("inboxCategory").value;
+                const subcategory = ["Groceries","Food","Shopping","Health","Other"].includes(selected) ? selected : undefined;
+                const category = subcategory ? "Expenses" : selected;
 
                 const row = validateTransaction({
                     id,
@@ -1662,7 +1690,7 @@ if (choice.action === "cancel") {
                         .value.trim(),
                     amount,
                     date: inboxField("inboxDate").value,
-                    category,
+                    category, subcategory,
                     metadata: isBP2
                         ? item
                         : undefined

@@ -1,4 +1,4 @@
-﻿
+
 const accountField = id =>
     document.getElementById(id);
 
@@ -83,20 +83,32 @@ function addAliasField(alias = {}) {
     source.value =
         alias.source || accountSources[0];
 
-    const identifier =
-        document.createElement("input");
-
-    identifier.className = "aliasIdentifier";
-    identifier.placeholder = "Masked account ID";
-    identifier.setAttribute(
-        "aria-label",
-        "Masked account identifier"
+    const identifier = accountElement("div", undefined, "aliasDigits");
+    const mask = maskedIdentifier(alias.accountId) || "";
+    function digits(side, limit, initial) {
+        const field = document.createElement("input");
+        field.className = side;
+        field.placeholder = side === "prefix" ? "First 3" : "Last 4";
+        field.setAttribute("aria-label", field.placeholder + " visible digits");
+        field.inputMode = "numeric";
+        field.autocomplete = "off";
+        field.maxLength = limit;
+        field.pattern = "[0-9]{0," + limit + "}";
+        field.value = initial || "";
+        field.addEventListener("paste", event => {
+            const value = event.clipboardData?.getData("text") || "";
+            if (!/^\d+$/.test(value) || value.length > limit) {
+                event.preventDefault();
+                accountError("Paste only the digits for this field.");
+            }
+        });
+        return field;
+    }
+    identifier.append(
+        digits("prefix", 3, mask.match(/^\d+/)?.[0]),
+        accountElement("span", "••••"),
+        digits("suffix", 4, mask.match(/\d+$/)?.[0])
     );
-
-    identifier.maxLength = 80;
-    identifier.required = true;
-    identifier.autocomplete = "off";
-    identifier.value = alias.accountId || "";
 
     const remove = accountElement(
         "button",
@@ -228,7 +240,7 @@ function renderAccountMappings() {
                     "div",
                     alias.source +
                     " · " +
-                    alias.accountId,
+                    (maskedIdentifier(alias.accountId) || "••••"),
                     "mappedAliasLabel"
                 )
             );
@@ -276,14 +288,17 @@ function collectAccountMapping() {
     const aliases = Array.from(
         accountField("mappingAliases")
             .querySelectorAll(".mappingAlias")
-    ).map(row => ({
-        source: row
-            .querySelector(".aliasSource").value,
-
-        accountId: row
-            .querySelector(".aliasIdentifier")
-            .value.trim()
-    }));
+    ).map(row => {
+        const prefix = row.querySelector(".prefix").value;
+        const suffix = row.querySelector(".suffix").value;
+        if (!/^\d{0,3}$/.test(prefix) || !/^\d{0,4}$/.test(suffix)) {
+            throw Error("Use up to 3 digits on the left and 4 on the right.");
+        }
+        return {
+            source: row.querySelector(".aliasSource").value,
+            accountId: prefix + "****" + suffix
+        };
+    });
 
     if (!aliases.length) {
         throw Error(
@@ -300,7 +315,7 @@ function collectAccountMapping() {
 
         if (!isValidMaskedAccountId(alias.accountId)) {
             throw Error(
-                "Use a masked identifier, not a full account number."
+                "Enter at least three visible digits across the two fields."
             );
         }
     }

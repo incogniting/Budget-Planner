@@ -1,4 +1,4 @@
-﻿// ════════════════════════════════════════════
+// ════════════════════════════════════════════
 //  LANGUAGE SYSTEM  (Priority 1)
 // ════════════════════════════════════════════
 const LANG = {
@@ -159,7 +159,7 @@ function applyLanguage() {
     for (const id of ["bankFilter","fBank","eBank"]) {
         const sel=document.getElementById(id), old=sel.value;
         sel.innerHTML=(id==="bankFilter" ? '<option value="all">'+(ko?"전체":"All accounts")+'</option>' : '')+
-            bankNames().map(v=>'<option value="'+v+'">'+(v || (ko?"미지정":"Unassigned"))+'</option>').join("");
+            bankNames().map(v=>'<option value="'+v+'">'+(institution(v) || (ko?"미지정":"Unassigned"))+'</option>').join("");
         sel.value=old;
     }
     ["fCategory","eCategory","inboxCategory"].forEach(id => {
@@ -167,6 +167,16 @@ function applyLanguage() {
         const cur=sel.value;
         sel.innerHTML=["Income","Expenses","Bills","Savings","Debt"].map((v,i)=>`<option value="${v}">${t(["income","expenses","bills","savings","debt"][i])}</option>`).join("");
         sel.innerHTML+=["Travel","Refund","Transfer"].map((v,i)=>`<option value="${v}">${ko?["여행","환불","이체"][i]:v}</option>`).join("");
+        if(id==="inboxCategory"){
+            for(const [key] of expenseChildren().slice(1)) sel.add(new Option(t("expenses")+" · "+expenseLabel(key),key));
+        }else{
+            sel.querySelector('[value="Travel"]').remove();
+            const sub=document.getElementById(id[0]+"Sub"),saved=sub.value;
+            sub.replaceChildren(new Option(ko?"일반":"General",""),...expenseChildren().map(([key])=>new Option(expenseLabel(key),key)));
+            sub.value=saved;
+            sub.previousElementSibling.textContent=ko?"하위 분류":"Subcategory";
+            sel.onchange=()=>chooseExpense(id[0],sel.value);
+        }
         sel.value=cur;
     });
     // Filter
@@ -410,6 +420,7 @@ function showToast(msg,type="success") {
     const c=document.getElementById("toastContainer");
     const t=document.createElement("div");
     t.className=`toast toast-${type}`; t.textContent=msg;
+    c.querySelectorAll(".toast-success").forEach(el=>el.remove());
     c.appendChild(t);
     setTimeout(()=>t.classList.add("toast-show"),10);
     setTimeout(()=>{ t.classList.remove("toast-show"); setTimeout(()=>t.remove(),400); },3000);
@@ -430,6 +441,7 @@ function validateTransaction({
     name,
     amount,
     category,
+    subcategory,
     date,
     recurring = false,
     billingDay,
@@ -482,6 +494,7 @@ function validateTransaction({
         source
     };
 
+    if (category==="Expenses" && ["Groceries","Food","Shopping","Health","Other"].includes(subcategory)) row.subcategory=subcategory;
     if (metadata !== undefined) {
         row.metadata = validateTransactionMetadata(metadata, true);
     }
@@ -515,6 +528,12 @@ function validateTransactionMetadata(input, allowMissingAmount = false) {
         }
 
         return value.trim() || null;
+    };
+
+    const optionalAccount = value => {
+        const id = optionalText(value, 80);
+        if (id && !isValidMaskedAccountId(id)) throw Error("Unmasked account identifier");
+        return id;
     };
 
     const optionalTime = value => {
@@ -556,7 +575,7 @@ function validateTransactionMetadata(input, allowMissingAmount = false) {
         schemaVersion: 2,
         eventId: input.eventId,
         source: optionalText(input.source, 80),
-        accountId: optionalText(input.accountId, 80),
+        accountId: optionalAccount(input.accountId),
         amount: input.amount ?? null,
         currency: "KRW",
 
@@ -579,8 +598,8 @@ function validateTransactionMetadata(input, allowMissingAmount = false) {
 
         merchant: optionalText(input.merchant),
         counterparty: optionalText(input.counterparty),
-        fromAccount: optionalText(input.fromAccount, 80),
-        toAccount: optionalText(input.toAccount, 80),
+        fromAccount: optionalAccount(input.fromAccount),
+        toAccount: optionalAccount(input.toAccount),
 
         occurredAt: optionalTime(input.occurredAt),
         receivedAt: optionalTime(input.receivedAt),
@@ -612,6 +631,29 @@ function validateTransactionMetadata(input, allowMissingAmount = false) {
     };
 }
 
+function institution(v){
+    return ({"Shinhan":"Shinhan Bank","SOL Global":"Shinhan Bank","KB":"KB Kookmin Bank","Wallet":"Apple Wallet"})[v]||v;
+}
+function expenseChildren(){
+    return [["Travel","Travel","교통·여행"],["Groceries","Groceries","식료품"],["Food","Food & dining","외식"],["Shopping","Shopping","쇼핑"],["Health","Health","건강"],["Other","Other","기타"]];
+}
+function expenseLabel(key){
+    return expenseChildren().find(row=>row[0]===key)?.[currentLang==="ko"?2:1]||"";
+}
+function chooseExpense(prefix,value){
+    const cat=document.getElementById(prefix+"Category");
+    const sub=document.getElementById(prefix+"Sub");
+    const child=expenseChildren().some(row=>row[0]===value);
+    cat.value=child?"Expenses":value;
+    sub.value=child?value:"";
+    sub.parentElement.hidden=cat.value!=="Expenses";
+}
+function readCategory(prefix){
+    const category=document.getElementById(prefix+"Category").value;
+    const child=document.getElementById(prefix+"Sub").value;
+    return category==="Expenses"&&child==="Travel"?{category:"Travel"}:
+        {category,subcategory:category==="Expenses"&&child?child:undefined};
+}
 function bankNames() {
     return [
         "",
@@ -639,7 +681,7 @@ function budgetRows(rows){
 
 function exportCSV() {
     if (!data.length) { showToast("No data to export.","error"); return; }
-    const rows=data.map(i=>[csvName(i.name),i.amount,i.category,i.date,bankOf(i)].join(","));
+    const rows=data.map(i=>[csvName(i.name),i.amount,i.subcategory?"Expenses/"+i.subcategory:i.category,i.date,bankOf(i)].join(","));
     downloadFile(["Name,Amount,Category,Date,Bank",...rows].join("\n"),"budget-export.csv","text/csv");
     showToast(t("toastExported"));
 }
@@ -761,7 +803,7 @@ function importData() {
                         const name=fields.join(",");
                         return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),
                                 name:name.replace(/^"|"$/g,"").replace(/""/g,'"'),
-                                amount:Number(amount),category:category.trim(),date:date.trim(),source};
+                                amount:Number(amount),category:category.trim().split("/")[0],subcategory:category.trim().split("/")[1],date:date.trim(),source};
                     });
                 }
                 if (!Array.isArray(imported)) {
@@ -790,7 +832,7 @@ function addItem() {
     const name=document.getElementById("fName").value.trim();
     const rawAmt=parseFloat(document.getElementById("fAmount").value);
     const amount=roundAmt(rawAmt);
-    const category=document.getElementById("fCategory").value;
+    const {category,subcategory}=readCategory("f");
     const date=document.getElementById("fDate").value||today();
     const recurring=document.getElementById("fRecurring").checked;
     const errEl=document.getElementById("formErr");
@@ -800,7 +842,7 @@ function addItem() {
     const source=document.getElementById("fBank").value;
     const dup=data.find(i=>bankOf(i)===source&&i.name.toLowerCase()===name.toLowerCase()&&i.category===category&&i.date===date&&i.amount===amount);
     if (dup) { showErr(errEl,`"${name}" ${t("errDuplicate")} ${category} ${t("errThisMonth")}`); return; }
-    data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,amount,category,date,recurring,source});
+    data.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,amount,category,subcategory,date,recurring,source});
     save(); render();
     document.getElementById("fName").value=""; document.getElementById("fAmount").value="";
     document.getElementById("fDate").value=today(); document.getElementById("fRecurring").checked=false;
@@ -885,7 +927,7 @@ function openEdit(id) {
     document.getElementById("payRow").hidden=item.category!=="Debt";
     document.getElementById("eBank").value=bankOf(item);
     document.getElementById("eName").value=item.name; document.getElementById("eAmount").value=item.amount;
-    document.getElementById("eCategory").value=item.category; document.getElementById("eDate").value=(item.date||"").slice(0,10);
+    chooseExpense("e",item.subcategory||item.category); document.getElementById("eDate").value=(item.date||"").slice(0,10);
     document.getElementById("editErr").style.display="none";
     document.getElementById("editModal").classList.add("open");
     trapFocus("editModal");
@@ -893,7 +935,7 @@ function openEdit(id) {
 function saveEdit() {
     const name=document.getElementById("eName").value.trim();
     const amount=roundAmt(parseFloat(document.getElementById("eAmount").value));
-    const category=document.getElementById("eCategory").value;
+    const {category,subcategory}=readCategory("e");
     const date=document.getElementById("eDate").value||today();
     const errEl=document.getElementById("editErr");
     errEl.style.display="none";
@@ -906,7 +948,7 @@ function saveEdit() {
             showErr(errEl,"Remove payments before changing the debt category."); return;
         }
         if (date !== item.date) delete item.billingDay;
-        data[idx]={...item,name,amount,category,date,source:document.getElementById("eBank").value}; save(); render();
+        data[idx]={...item,name,amount,category,subcategory,date,source:document.getElementById("eBank").value}; save(); render();
     }
     closeEdit(); showToast(t("toastSaved"));
 }
