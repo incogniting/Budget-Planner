@@ -143,6 +143,13 @@
             </div>
         </section>
         <section id="analyticsView" hidden>
+            <div id="analysisDates">
+                <div role="group" aria-label="Analytics period">
+                    <button data-grain="year">Year</button><button data-grain="month">Month</button><button data-grain="day">Day</button>
+                </div>
+                <select id="analysisYear" aria-label="Year" hidden></select>
+                <input id="analysisDay" type="date" aria-label="Day" hidden>
+            </div>
             <section id="cycleInsights" aria-label="Period insights"></section>
             <div class="panelHead trendHeader"><h2 data-label="trends"></h2><span id="trendRange"></span></div>
             <div id="trendGrid"></div>

@@ -1049,10 +1049,14 @@ function reportEnd(month){
     return cycleDay===1 ? month+"-"+new Date(+month.slice(0,4),+month.slice(5),0).getDate()
         : monthShift(month,1)+"-"+String(cycleDay-1).padStart(2,"0");
 }
+function matchesReport(date){
+    if(typeof sectionName==="undefined"||sectionName!=="analytics")return !currentFilter||reportMonth(date)===currentFilter;
+    return !analyticsPeriod()||analyticsKey(date)===analyticsPeriod();
+}
 function render() {
     const bank=document.getElementById("bankFilter").value;
     const account=bank==="all"?data:data.filter(row=>bankGroup(row)===bank);
-    let display=currentFilter?account.filter(i=>reportMonth(i.date)===currentFilter):[...account];
+    let display=account.filter(i=>matchesReport(i.date));
     for(const group of ["Travel","Refund"]){
         const sum=display.filter(i=>i.category===group).reduce((n,i)=>n+i.amount,0);
         document.getElementById(group.toLowerCase()+"Total").textContent=currentCurrency+fmt(sum);
@@ -1079,7 +1083,7 @@ function render() {
     document.getElementById("savingsCount").textContent=cnt(counts.Savings);
     document.getElementById("debtCount").textContent=cnt(counts.Debt);
 
-    const repayments=account.flatMap(item=>item.category==="Debt"?(debtPayments[item.id]||[]).filter(p=>!currentFilter || reportMonth(p.date)===currentFilter):[]);
+    const repayments=account.flatMap(item=>item.category==="Debt"?(debtPayments[item.id]||[]).filter(p=>matchesReport(p.date)):[]);
     const debtPaid=repayments.reduce((n,p)=>n+p.amount,0);
     const left=totals.Income-(totals.Expenses+totals.Bills+totals.Savings+debtPaid);
     document.getElementById("amountLeft").textContent=fmt(Math.abs(left));
