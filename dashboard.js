@@ -25,12 +25,14 @@ function glyph(name,extra=""){
     return '<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="'+icons[name]+extra+'"/></svg>';
 }
 const words = {
+    Travel:["Travel","교통·여행"],myAccounts:["Accounts","계좌"],manage:["Manage","관리"],
+    trends:["Six-month trends","6개월 추이"],moreStats:["More insights","추가 분석"],
     notices:["Notifications","알림"],session:["This session","이번 세션"],clearNotices:["Clear","지우기"],
     repeatHelp:["Copy missing monthly entries into this month. No money moves.","이번 달에 빠진 반복 내역만 추가합니다. 실제 결제는 없습니다."],
     backupHelp:["JSON restores your budget. CSV is for spreadsheets. Both files are readable. Store them privately.","JSON은 예산 복원용이고 CSV는 스프레드시트용입니다. 두 파일을 안전하게 보관하세요."],
     backup:["Backups & exports","백업 및 내보내기"],todayMonth:["This month","이번 달"],cancel:["Cancel","취소"],
     home:["Home","홈"],analytics:["Analytics","분석"],history:["History","내역"],profile:["Profile","프로필"],
-    add:["Add entry","내역 추가"],balance:["Available balance","사용 가능 금액"],income:["Income","수입"],out:["Expenses","지출"],
+    add:["Add entry","내역 추가"],balance:["Available balance","사용 가능 금액"],income:["Income","수입"],out:["Spent","지출"],
     recent:["Recent transactions","최근 내역"],all:["View all →","전체 보기 →"],upcoming:["Upcoming bills","납부 예정"],
     shortcuts:["Shortcuts","바로가기"],bank:["Banks","은행"],Bills:["Bills","청구서"],Savings:["Savings","저축"],
     storage:["Records are saved on this device. Keep a private JSON backup.","이 기기에 기록이 저장됩니다. JSON 백업을 안전하게 보관하세요."],
@@ -59,12 +61,13 @@ function startDashboard(){
     ui("primaryNav").innerHTML=sections.map((key,i)=>
         (i===2?'<button id="mobileAdd" onclick="newEntry()">'+glyph("plus")+'</button>':'')+
         '<button data-view="'+key+'">'+glyph(key)+'<span data-label="'+key+'"></span></button>').join("");
-    ui("quickLinks").innerHTML=["bank","Bills","Savings"].map(key=>
+    ui("quickLinks").innerHTML=["bank","Travel","Bills","Savings"].map(key=>
         '<button data-quick="'+key+'">'+glyph(key)+'<span data-label="'+key+'"></span></button>').join("");
     document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=glyph(el.dataset.icon));
     document.querySelectorAll("[data-view]").forEach(el=>el.onclick=()=>goView(el.dataset.view));
     document.querySelectorAll("[data-quick]").forEach(el=>el.onclick=()=>{
         if(el.dataset.quick==="bank"){
+            ui("bankDialogTitle").textContent=label("bank");
             const filter=ui("bankFilter");
             ui("bankChoices").replaceChildren(...Array.from(filter.options, option=>{
                 const button=document.createElement("button");
@@ -93,6 +96,7 @@ function startDashboard(){
 
 function selectView(view){
     sectionName=view;
+    ui(view==="analytics"?"analyticsView":"homeView").prepend(document.querySelector(".balanceCard"));
     for(const key of sections)ui(key+"View").hidden=key!==view;
     document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-current",el.dataset.view===view?"page":"false"));
     document.body.dataset.view=view;
@@ -107,7 +111,7 @@ function goView(view,category=""){
 }
 function newEntry(){
     const filter=ui("historyCategory").value;
-    ui("fCategory").value=sectionName==="history" && filter?filter:"Expenses";
+    chooseExpense("f",sectionName==="history" && filter?filter:"Expenses");
     ui("fBank").value=ui("bankFilter").value==="all"?"":ui("bankFilter").value;
     ui("fDate").value=currentFilter && currentFilter!==currentMonthStr()?currentFilter+"-01":today();
     ui("formErr").style.display="none";
@@ -149,7 +153,7 @@ function ledger(id,rows){
         const icon=/coffee|starbucks|카페|커피/i.test(row.name)?"coffee":cat;
         const credit=["Income","Refund"].includes(cat);
         const neutral=["Debt","Transfer"].includes(cat);
-        const meta=[shortDate(row.date),bankOf(row)!==row.name?bankOf(row):"",id==="historyRows"?Array.from(ui("fCategory").options).find(o=>o.value===cat)?.textContent:""];
+        const meta=[shortDate(row.date),bankOf(row)!==row.name?institution(bankOf(row)):"",expenseLabel(row.subcategory||cat)||(id==="historyRows"?Array.from(ui("fCategory").options).find(o=>o.value===cat)?.textContent:"")];
         if(row.recurring)meta.push("↻");
         if(cat==="Debt")meta.push(cash(Math.max(0,row.amount-(debtPayments[row.id]||[]).reduce((n,p)=>n+p.amount,0)))+" "+(currentLang==="ko"?"잔액":"left"));
         return '<button class="ledgerRow"><i class="bubble '+icon+'">'+glyph(icon)+'</i><span><strong>'+esc(row.name)+'</strong><small>'+esc(meta.filter(Boolean).join(" · "))+'</small></span><b class="'+(credit?"positive":"")+'">'+(neutral||privateAmounts?"":credit?"+":"−")+esc(cash(row.amount))+'</b></button>';
@@ -172,34 +176,39 @@ function plotBalance(rows,repayments){
         const [oldX,oldY]=points[i],mid=(x+oldX)/2;
         path+=" C"+mid+" "+oldY+" "+mid+" "+y+" "+x+" "+y;
     });
-    ui("sparkline").innerHTML=privateAmounts?"":'<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#46efb2" stop-opacity=".32"/><stop offset="1" stop-color="#46efb2" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L400 140H0Z" fill="url(#fade)"/><path d="'+path+'" stroke="var(--mint)" stroke-width="3" fill="none"/>';
+    ui("sparkline").innerHTML=privateAmounts?"":'<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#46efb2" stop-opacity=".32"/><stop offset="1" stop-color="#46efb2" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L400 140H0Z" fill="url(#fade)"/><path d="'+path+'" stroke="#72f6ca" stroke-width="3" fill="none"/>';
 }
 function paintDashboard(records,totals,left,repayments){
     if(!getSession())return;
     document.querySelectorAll("[data-label]").forEach(el=>el.textContent=label(el.dataset.label));
     ui("mobileAdd").setAttribute("aria-label",label("add"));
     ui("bankFilter").options[0].textContent=label("accounts");
+    ui("bankDialogTitle").textContent=label("bank");
     ui("bankFilter").setAttribute("aria-label",label("bank"));
     ui("periodTitle").textContent=currentFilter ? new Date(currentFilter+"-01T12:00:00").toLocaleDateString(localeCode(),{month:"long",year:"numeric"}) : label("any");
     const bankButton=ui("quickLinks").querySelector("[data-quick=bank] span");
     if(ui("bankFilter").value!=="all") bankButton.textContent=ui("bankFilter").selectedOptions[0].textContent;
+    ui("moreStats").hidden=privateAmounts;
     ui("privacy").setAttribute("aria-pressed",String(privateAmounts));
     ui("privacy").setAttribute("aria-label",privateAmounts?label("show"):label("hide"));
     ui("eye").innerHTML=glyph("eye",privateAmounts?" M3 3L21 21":"");
     ui("net").textContent=cash(left);
     ui("cashIn").textContent=(privateAmounts?"":"+")+cash(totals.Income);
-    ui("cashOut").textContent=cash(left-totals.Income);
+    ui("cashOut").textContent=cash(-totals.Expenses-totals.Bills);
     updateBadge();
     plotBalance(records,repayments);
+    if(sectionName==="home") paintAccounts(records);
+    if(sectionName==="analytics") paintTrends();
     const sorted=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
     ledger("recentRows",sorted.slice(0,4));
     paintBills();
-    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>[o.value,o.text])]);
+    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>[o.value,o.text]),...expenseChildren().map(([key])=>[key,"↳ "+expenseLabel(key)])]);
     chooseOptions(ui("order"),[["latest",label("latest")],["largest",label("largest")]]);
     if(sectionName==="history"){
         const query=ui("searchInput").value.toLowerCase().trim(),cat=ui("historyCategory").value;
         if(ui("order").value==="largest")sorted.sort((a,b)=>b.amount-a.amount);
-        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat)&&(r.name+" "+bankOf(r)).toLowerCase().includes(query)));
+        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat||r.subcategory===cat||(cat==="Expenses"&&r.category==="Travel"))&&
+            [r.name,bankOf(r),institution(bankOf(r)),expenseLabel(r.subcategory||r.category),maskedIdentifier(r.metadata?.accountId)].join(" ").toLowerCase().includes(query)));
     }
 }
 
@@ -303,4 +312,122 @@ function updateBadge(){
     ui("badge").hidden=!count;
     ui("badge").textContent=count>99?"99+":String(count);
     ui("bell").setAttribute("aria-label",label("notices")+(count?" ("+count+")":""));
+}
+
+function accountFor(row){
+    const m=row.metadata;
+    return m?.accountId ? resolveMappedAccount(m.source,m.accountId) : null;
+}
+function paintAccounts(records){
+    const bank=ui("bankFilter").value;
+    const list=ui("cardRail"),cards=new Map();
+    const ko=currentLang==="ko";
+    for(const account of getReconciliation().accounts){
+        if(!account.owned)continue;
+        const alias=account.aliases.find(a=>bank==="all"||bankOf(a)===bank);
+        if(alias)cards.set(account.id,{name:account.name,bank:bankOf(alias),mask:maskedIdentifier(alias.accountId),rows:[]});
+    }
+    for(const row of records){
+        const source=bankOf(row);
+        if(!source)continue;
+        const mapped=accountFor(row);
+        if(mapped&&!mapped.owned)continue;
+        const mask=maskedIdentifier(row.metadata?.accountId);
+        const key=mapped?.id||JSON.stringify([source,mask]);
+        if(!cards.has(key)) cards.set(key,{name:institution(source),bank:source,mask,rows:[]});
+        cards.get(key).rows.push(row);
+    }
+    list.replaceChildren();
+    for(const card of cards.values()){
+        const tile=document.createElement("button");
+        tile.className="bankTile";
+        const color=({"Shinhan":"#2869eb","Shinhan Card":"#2869eb",KB:"#eaad18","Hyundai Card":"#828ba1","T-money":"#bc50a5"})[card.bank]||"var(--mint)";
+        tile.style.setProperty("--bank",color);
+        const spent=card.rows.reduce((sum,row)=>sum+(["Expenses","Bills","Travel"].includes(row.category)?row.amount:row.category==="Refund"?-row.amount:0),0);
+        const title=card.name.replace(/(?:\d[ .-]*){8,}/g,"••••");
+        tile.innerHTML='<strong>'+glyph(card.bank==="T-money"?"Travel":"Debt")+esc(title)+'</strong><small>'+
+            esc([card.name!==institution(card.bank)?institution(card.bank):"",privateAmounts?"••••":card.mask].filter(Boolean).join(" · ")||(ko?"계좌번호 미지정":"No linked ID"))+
+            '</small><b>'+esc(cash(spent))+'</b><small>'+(ko?"순지출":"Net spent")+'</small>';
+        tile.onclick=()=>{
+            const dialog=ui("bankDialog");
+            ui("bankDialogTitle").textContent=title;
+            ledger("bankChoices",card.rows.slice().sort((a,b)=>b.date.localeCompare(a.date)));
+            ui("bankChoices").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>dialog.close(),{capture:true}));
+            dialog.showModal();
+        };
+        list.append(tile);
+    }
+    if(!cards.size){
+        const link=document.createElement("button");
+        link.className="bankTile";
+        link.textContent=ko?"+ 계좌 연결":"+ Link a masked account";
+        link.onclick=openAccountManager;
+        list.append(link);
+    }
+}
+function trendSeries(rows,months){
+    return months.map(month=>{
+        const totals={Income:0,Expenses:0,Travel:0,Bills:0,Savings:0,Debt:0,Groceries:0,Food:0,Shopping:0,Health:0,Other:0};
+        for(const row of rows){
+            const date=row.date.slice(0,7);
+            if(row.category==="Debt"&&date<=month){
+                const paid=(debtPayments[row.id]||[]).reduce((s,p)=>s+(p.date.slice(0,7)<=month?p.amount:0),0);
+                totals.Debt+=Math.max(0,row.amount-paid);
+            }else if(date===month){
+                if(row.category==="Expenses") totals[row.subcategory||"Other"]+=row.amount;
+                if(row.category==="Refund") totals.Expenses-=row.amount;
+                else if(Object.hasOwn(totals,row.category))totals[row.category]+=row.amount;
+            }
+        }
+        return totals;
+    });
+}
+function paintTrends(){
+    const end=new Date((currentFilter||currentMonthStr())+"-01T12:00:00");
+    const dates=Array.from({length:6},(_,i)=>new Date(end.getFullYear(),end.getMonth()+i-5,1));
+    const months=dates.map(d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"));
+    const bank=ui("bankFilter").value;
+    const series=trendSeries(data.filter(r=>bank==="all"||bankOf(r)===bank),months);
+    const fmtMonth=d=>d.toLocaleDateString(localeCode(),{month:"short"});
+    ui("trendRange").textContent=months[0]+" – "+months[5];
+    const grid=ui("trendGrid");
+    let breakdown=ui("breakdown");
+    const korean=currentLang==="ko";
+    if(!breakdown){
+        breakdown=document.createElement("button");
+        breakdown.className="link";
+        breakdown.id="breakdown";
+        breakdown.onclick=()=>{
+            breakdown.classList.toggle("showChildren");
+            paintTrends();
+        };
+        grid.previousElementSibling.append(breakdown);
+    }
+    const children=breakdown.classList.contains("showChildren");
+    breakdown.textContent=children?(korean?"전체 분류":"All categories"):(korean?"지출 세부 내역":"Expense breakdown");
+    breakdown.setAttribute("aria-pressed",String(children));
+    const opened=new Set(Array.from(grid.querySelectorAll("details[open]"),d=>d.dataset.key));
+    grid.replaceChildren();
+    for(const [key,color,line] of children?
+        [["Travel","#4287eb",true],["Groceries","#16b58b"],["Food","#f27869"],["Shopping","#9872dc"],["Health","#e69a28",true],["Other","#14ae93"]]:
+        [["Expenses","#f27869"],["Travel","#4287eb",true],["Bills","#9872dc"],["Savings","#16b58b",true],["Debt","#e69a28",true],["Income","#14ae93"]]){
+        const values=series.map(m=>m[key]);
+        const max=Math.max(0,...values),min=Math.min(0,...values);
+        const y=v=>92-78*(v-min)/(max-min||1);
+        const points=values.map((v,i)=>[20+i*44,y(v)]);
+        const baseline=y(0);
+        const path=points.map(p=>p.join(",")).join(" ");
+        const chart=line?'<polygon points="20,92 '+path+' 240,92" fill="currentColor" opacity=".12"/><polyline points="'+path+'" stroke="currentColor" fill="none" stroke-width="3"/>'+
+            points.map(([x,h])=>'<circle cx="'+x+'" cy="'+h+'" r="4" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>').join(""):
+            points.map(([x,h],i)=>'<rect x="'+(x-13)+'" width="26" y="'+Math.min(h,baseline)+'" height="'+Math.abs(h-baseline)+'" rx="4" fill="currentColor" opacity="'+(i===5?1:.55)+'"/>').join("");
+        const card=document.createElement("details");
+        card.dataset.key=key;card.open=opened.has(key);
+        card.style.setProperty("--plot",color);
+        const ko=currentLang==="ko";
+        const title=children&&key==="Other"?(ko?"기타 및 미분류":"Other & general"):expenseLabel(key)?expenseLabel(key):key==="Expenses"?(ko?"기타 지출 · 교통 제외":"Expenses · excl. travel"):key==="Debt"?(ko?"남은 부채":"Debt remaining"):t(key.toLowerCase());
+        card.innerHTML='<summary><span>'+esc(title)+'</span><strong>'+esc(cash(values[5]))+'</strong><svg aria-hidden="true" viewBox="0 0 260 102"><path d="M0 14H260M0 53H260M0 92H260" stroke="var(--border)" stroke-dasharray="4 4"/>'+
+            (privateAmounts?"":chart)+'</svg><div>'+dates.map(d=>'<small>'+fmtMonth(d)+'</small>').join("")+'</div></summary>'+
+            months.map((m,i)=>'<p>'+m+'<b>'+esc(cash(values[i]))+'</b></p>').join("");
+        grid.append(card);
+    }
 }
