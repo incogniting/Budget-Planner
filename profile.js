@@ -657,6 +657,13 @@ async function persist(profile, json) {
     }
 }
 
+let paidRentMonths = [];
+function validRentMonths(value) {
+    return Array.isArray(value) ? [...new Set(value.filter(month =>
+        typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+    ))] : [];
+}
+
 function snapshot() {
     return {
         version: 1,
@@ -664,6 +671,7 @@ function snapshot() {
         payments: debtPayments,
 
         settings: {
+            paidRentMonths,
             budgetGoals,
             savingsGoals: savingsGoalsList,
             currency: currentCurrency,
@@ -683,6 +691,7 @@ function restoreState({
 
     debtPayments = payments;
 
+    paidRentMonths = validRentMonths(settings.paidRentMonths);
     budgetGoals = settings.budgetGoals ?? {
         Income: 0,
         Expenses: 0,
@@ -1026,6 +1035,7 @@ function parseBackup(input) {
         payments: history,
 
         settings: {
+            paidRentMonths: validRentMonths(settings.paidRentMonths),
             budgetGoals: targets,
             savingsGoals: goals,
             currency,
