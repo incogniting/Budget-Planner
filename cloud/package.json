@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "npm run test:bp2 && npm run test:metadata && npm run test:reconciliation && npm run test:sender && npm run test:kb && npm run test:auto && npm run test:accounts",
+    "test": "npm run test:bp2 && npm run test:parser-safety && npm run test:metadata && npm run test:reconciliation && npm run test:sender && npm run test:kb && npm run test:auto && npm run test:accounts",
+    "test:parser-safety": "node parser-safety-test.mjs",
     "test:bp2": "node bp2-test.mjs",
     "test:metadata": "node metadata-test.mjs",
     "test:reconciliation": "node inbox-reconciliation-test.mjs",
