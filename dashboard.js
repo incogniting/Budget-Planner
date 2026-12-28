@@ -123,7 +123,7 @@ function showRent(rule){
     if(getSession())paintBills();
 }
 function hasRentEntry(month){
-    return data.some(row=>row.category==="Bills" && row.date.startsWith(month) && /\brent\b|월세|방세/i.test(row.name));
+    return data.some(row=>row.category==="Bills" && row.date.startsWith(month) && (row.subcategory==="Rent"||/\brent\b|월세|방세/i.test(row.name)));
 }
 async function setRentStatus(month,paid){
     if(!activeProfile || hasRentEntry(month) || paidRentMonths.includes(month)===paid) return;
@@ -152,7 +152,7 @@ function paintBills(){
     }
     for(const row of data){
         if(row.category!=="Bills"||!row.recurring||row.date.slice(0,7)>=month||
-            (bank!=="all"&&bankOf(row)!==bank)|| (rentInfo&&/\brent\b|월세|방세/i.test(row.name)))continue;
+            (bank!=="all"&&bankOf(row)!==bank)|| (rentInfo&&(row.subcategory==="Rent"||/\brent\b|월세|방세/i.test(row.name))))continue;
         const same=x=>x.category==="Bills"&&x.name===row.name&&bankOf(x)===bankOf(row);
         if(data.some(x=>same(x)&&x.date>row.date&&x.date.slice(0,7)<=month))continue;
         const last=new Date(+month.slice(0,4),+month.slice(5),0).getDate();
@@ -228,12 +228,13 @@ function paintDashboard(records,totals,left,repayments){
     const sorted=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
     ledger("recentRows",sorted.slice(0,4));
     paintBills();
-    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>[o.value,o.text]),...expenseChildren().map(([key])=>[key,"↳ "+expenseLabel(key)])]);
+    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>
+        [[o.value,o.text],...(categoryGroups()[o.value]||[]).map(([key])=>[key,"↳ "+expenseLabel(key)])]).flat()]);
     chooseOptions(ui("order"),[["latest",label("latest")],["largest",label("largest")]]);
     if(sectionName==="history"){
         const query=ui("searchInput").value.toLowerCase().trim(),cat=ui("historyCategory").value;
         if(ui("order").value==="largest")sorted.sort((a,b)=>b.amount-a.amount);
-        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat||r.subcategory===cat||(cat==="Expenses"&&r.category==="Travel"))&&
+        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat||r.subcategory===cat)&&
             [r.name,bankOf(r),institution(bankOf(r)),expenseLabel(r.subcategory||r.category),maskedIdentifier(r.metadata?.accountId)].join(" ").toLowerCase().includes(query)));
     }
 }
@@ -348,20 +349,24 @@ function paintAccounts(records){
     const bank=ui("bankFilter").value;
     const list=ui("cardRail"),cards=new Map();
     const ko=currentLang==="ko";
+    for(const source of visibleBanks()){
+        if(bank==="all"||bank===source)cards.set(source,{name:institution(source),bank:source,masks:new Set(),rows:[]});
+    }
     for(const account of getReconciliation().accounts){
         if(!account.owned)continue;
-        const alias=account.aliases.find(a=>bank==="all"||bankOf(a)===bank);
-        if(alias)cards.set(account.id,{name:account.name,bank:bankOf(alias),mask:maskedIdentifier(alias.accountId),rows:[]});
+        for(const alias of account.aliases){
+            const mask=maskedIdentifier(alias.accountId);
+            if(mask)cards.get(bankOf(alias))?.masks.add(mask);
+        }
     }
     for(const row of records){
-        const source=bankOf(row);
-        if(!source)continue;
+        const card=cards.get(bankOf(row));
+        if(!card)continue;
         const mapped=accountFor(row);
         if(mapped&&!mapped.owned)continue;
         const mask=maskedIdentifier(row.metadata?.accountId);
-        const key=mapped?.id||JSON.stringify([source,mask]);
-        if(!cards.has(key)) cards.set(key,{name:institution(source),bank:source,mask,rows:[]});
-        cards.get(key).rows.push(row);
+        if(mask)card.masks.add(mask);
+        card.rows.push(row);
     }
     list.replaceChildren();
     for(const card of cards.values()){
@@ -370,6 +375,7 @@ function paintAccounts(records){
         const color=({"Shinhan":"#2869eb","Shinhan Card":"#2869eb",KB:"#eaad18","Hyundai Card":"#828ba1","T-money":"#bc50a5"})[card.bank]||"var(--mint)";
         tile.style.setProperty("--bank",color);
         const spent=card.rows.reduce((sum,row)=>sum+(["Expenses","Bills","Travel"].includes(row.category)?row.amount:row.category==="Refund"?-row.amount:0),0);
+        card.mask=card.masks.size>1 ? (ko?card.masks.size+"개 계좌":card.masks.size+" linked IDs") : [...card.masks][0];
         const title=card.name.replace(/(?:\d[ .-]*){8,}/g,"••••");
         tile.innerHTML='<strong>'+glyph(card.bank==="T-money"?"Travel":"Debt")+esc(title)+'</strong><small>'+
             esc([card.name!==institution(card.bank)?institution(card.bank):"",privateAmounts?"••••":card.mask].filter(Boolean).join(" · ")||(ko?"계좌번호 미지정":"No linked ID"))+
@@ -377,6 +383,7 @@ function paintAccounts(records){
         tile.onclick=()=>{
             const dialog=ui("bankDialog");
             ui("bankDialogTitle").textContent=title;
+            if(!card.rows.length){goView("history");ui("bankFilter").value=card.bank;render();return;}
             ledger("bankChoices",card.rows.slice().sort((a,b)=>b.date.localeCompare(a.date)));
             ui("bankChoices").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>dialog.close(),{capture:true}));
             dialog.showModal();
