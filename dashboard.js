@@ -176,17 +176,19 @@ function plotBalance(rows,repayments){
         const [oldX,oldY]=points[i],mid=(x+oldX)/2;
         path+=" C"+mid+" "+oldY+" "+mid+" "+y+" "+x+" "+y;
     });
-    ui("sparkline").innerHTML=privateAmounts?"":'<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#46efb2" stop-opacity=".32"/><stop offset="1" stop-color="#46efb2" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L400 140H0Z" fill="url(#fade)"/><path d="'+path+'" stroke="var(--mint)" stroke-width="3" fill="none"/>';
+    ui("sparkline").innerHTML=privateAmounts?"":'<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#46efb2" stop-opacity=".32"/><stop offset="1" stop-color="#46efb2" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L400 140H0Z" fill="url(#fade)"/><path d="'+path+'" stroke="#72f6ca" stroke-width="3" fill="none"/>';
 }
 function paintDashboard(records,totals,left,repayments){
     if(!getSession())return;
     document.querySelectorAll("[data-label]").forEach(el=>el.textContent=label(el.dataset.label));
     ui("mobileAdd").setAttribute("aria-label",label("add"));
     ui("bankFilter").options[0].textContent=label("accounts");
+    ui("bankDialogTitle").textContent=label("bank");
     ui("bankFilter").setAttribute("aria-label",label("bank"));
     ui("periodTitle").textContent=currentFilter ? new Date(currentFilter+"-01T12:00:00").toLocaleDateString(localeCode(),{month:"long",year:"numeric"}) : label("any");
     const bankButton=ui("quickLinks").querySelector("[data-quick=bank] span");
     if(ui("bankFilter").value!=="all") bankButton.textContent=ui("bankFilter").selectedOptions[0].textContent;
+    ui("moreStats").hidden=privateAmounts;
     ui("privacy").setAttribute("aria-pressed",String(privateAmounts));
     ui("privacy").setAttribute("aria-label",privateAmounts?label("show"):label("hide"));
     ui("eye").innerHTML=glyph("eye",privateAmounts?" M3 3L21 21":"");
@@ -365,13 +367,14 @@ function paintAccounts(records){
 }
 function trendSeries(rows,months){
     return months.map(month=>{
-        const totals={Income:0,Expenses:0,Travel:0,Bills:0,Savings:0,Debt:0};
+        const totals={Income:0,Expenses:0,Travel:0,Bills:0,Savings:0,Debt:0,Groceries:0,Food:0,Shopping:0,Health:0,Other:0};
         for(const row of rows){
             const date=row.date.slice(0,7);
             if(row.category==="Debt"&&date<=month){
                 const paid=(debtPayments[row.id]||[]).reduce((s,p)=>s+(p.date.slice(0,7)<=month?p.amount:0),0);
                 totals.Debt+=Math.max(0,row.amount-paid);
             }else if(date===month){
+                if(row.category==="Expenses") totals[row.subcategory||"Other"]+=row.amount;
                 if(row.category==="Refund") totals.Expenses-=row.amount;
                 else if(Object.hasOwn(totals,row.category))totals[row.category]+=row.amount;
             }
@@ -388,9 +391,26 @@ function paintTrends(){
     const fmtMonth=d=>d.toLocaleDateString(localeCode(),{month:"short"});
     ui("trendRange").textContent=months[0]+" – "+months[5];
     const grid=ui("trendGrid");
+    let breakdown=ui("breakdown");
+    const korean=currentLang==="ko";
+    if(!breakdown){
+        breakdown=document.createElement("button");
+        breakdown.className="link";
+        breakdown.id="breakdown";
+        breakdown.onclick=()=>{
+            breakdown.classList.toggle("showChildren");
+            paintTrends();
+        };
+        grid.previousElementSibling.append(breakdown);
+    }
+    const children=breakdown.classList.contains("showChildren");
+    breakdown.textContent=children?(korean?"전체 분류":"All categories"):(korean?"지출 세부 내역":"Expense breakdown");
+    breakdown.setAttribute("aria-pressed",String(children));
     const opened=new Set(Array.from(grid.querySelectorAll("details[open]"),d=>d.dataset.key));
     grid.replaceChildren();
-    for(const [key,color,line] of [["Expenses","#f27869"],["Travel","#4287eb",true],["Bills","#9872dc"],["Savings","#16b58b",true],["Debt","#e69a28",true],["Income","#14ae93"]]){
+    for(const [key,color,line] of children?
+        [["Travel","#4287eb",true],["Groceries","#16b58b"],["Food","#f27869"],["Shopping","#9872dc"],["Health","#e69a28",true],["Other","#14ae93"]]:
+        [["Expenses","#f27869"],["Travel","#4287eb",true],["Bills","#9872dc"],["Savings","#16b58b",true],["Debt","#e69a28",true],["Income","#14ae93"]]){
         const values=series.map(m=>m[key]);
         const max=Math.max(0,...values),min=Math.min(0,...values);
         const y=v=>92-78*(v-min)/(max-min||1);
@@ -404,7 +424,7 @@ function paintTrends(){
         card.dataset.key=key;card.open=opened.has(key);
         card.style.setProperty("--plot",color);
         const ko=currentLang==="ko";
-        const title=key==="Travel"?label("Travel"):key==="Expenses"?(ko?"기타 지출 · 교통 제외":"Expenses · excl. travel"):key==="Debt"?(ko?"남은 부채":"Debt remaining"):t(key.toLowerCase());
+        const title=children&&key==="Other"?(ko?"기타 및 미분류":"Other & general"):expenseLabel(key)?expenseLabel(key):key==="Expenses"?(ko?"기타 지출 · 교통 제외":"Expenses · excl. travel"):key==="Debt"?(ko?"남은 부채":"Debt remaining"):t(key.toLowerCase());
         card.innerHTML='<summary><span>'+esc(title)+'</span><strong>'+esc(cash(values[5]))+'</strong><svg aria-hidden="true" viewBox="0 0 260 102"><path d="M0 14H260M0 53H260M0 92H260" stroke="var(--border)" stroke-dasharray="4 4"/>'+
             (privateAmounts?"":chart)+'</svg><div>'+dates.map(d=>'<small>'+fmtMonth(d)+'</small>').join("")+'</div></summary>'+
             months.map((m,i)=>'<p>'+m+'<b>'+esc(cash(values[i]))+'</b></p>').join("");
