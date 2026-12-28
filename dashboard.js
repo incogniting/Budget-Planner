@@ -122,18 +122,37 @@ function showRent(rule){
     rentInfo=rule;
     if(getSession())paintBills();
 }
+function hasRentEntry(month){
+    return data.some(row=>row.category==="Bills" && row.date.startsWith(month) && (row.subcategory==="Rent"||/\brent\b|월세|방세/i.test(row.name)));
+}
+async function setRentStatus(month,paid){
+    if(!activeProfile || hasRentEntry(month) || paidRentMonths.includes(month)===paid) return;
+    const ko=currentLang==="ko";
+    const prompt=paid
+        ? (ko?"월세를 납부 완료로 표시할까요? 지출은 추가되지 않습니다.":"Mark rent paid? No expense will be added.")
+        : (ko?"월세 납부 표시를 취소할까요?":"Undo the paid mark for rent?");
+    if(!confirm(month+" · "+prompt)) return;
+    const previous=paidRentMonths,profile=activeProfile;
+    const next=paid ? [...previous,month] : previous.filter(value=>value!==month);
+    paidRentMonths=next;
+    const saved=await save();
+    if(profile!==activeProfile) return;
+    if(saved===false && paidRentMonths===next) paidRentMonths=previous;
+    paintBills();
+    updateBadge();
+}
 function paintBills(){
     const bank=ui("bankFilter").value;
     const month=currentFilter||currentMonthStr();
     const bills=[];
     if(rentInfo && currentCurrency==="₩" && (bank==="all"||bank===rentInfo.bank)){
-        const paid=data.some(row=>row.category==="Bills"&&row.date.startsWith(month)&&/\brent\b|월세|방세/i.test(row.name));
+        const paid=hasRentEntry(month)||paidRentMonths.includes(month);
         const date=month+"-"+String(rentInfo.day).padStart(2,"0");
-        bills.push({name:label("rent"),amount:rentInfo.amount,bank:rentInfo.bank,date,paid});
+        bills.push({name:label("rent"),amount:rentInfo.amount,bank:rentInfo.bank,date,paid,rent:true});
     }
     for(const row of data){
         if(row.category!=="Bills"||!row.recurring||row.date.slice(0,7)>=month||
-            (bank!=="all"&&bankOf(row)!==bank)|| (rentInfo&&/\brent\b|월세|방세/i.test(row.name)))continue;
+            (bank!=="all"&&bankOf(row)!==bank)|| (rentInfo&&(row.subcategory==="Rent"||/\brent\b|월세|방세/i.test(row.name))))continue;
         const same=x=>x.category==="Bills"&&x.name===row.name&&bankOf(x)===bankOf(row);
         if(data.some(x=>same(x)&&x.date>row.date&&x.date.slice(0,7)<=month))continue;
         const last=new Date(+month.slice(0,4),+month.slice(5),0).getDate();
@@ -141,7 +160,14 @@ function paintBills(){
     }
     ui("dueRows").innerHTML=bills.sort((a,b)=>a.date.localeCompare(b.date)).map(b=>
         '<button class="ledgerRow billRow"><i class="bubble Travel">'+glyph("home")+'</i><span><strong>'+esc(b.name)+'</strong><small>'+esc([b.paid?label("paid"):label("due"),shortDate(b.date),b.bank].filter(Boolean).join(" · "))+'</small></span><b>'+esc(cash(b.amount))+'</b></button>').join("")||'<p class="quiet">'+label("clear")+'</p>';
-    ui("dueRows").querySelectorAll("button").forEach(el=>el.onclick=()=>goView("history","Bills"));
+    ui("dueRows").querySelectorAll("button").forEach((el,index)=>{
+        const bill=bills[index];
+        if(bill.rent && !hasRentEntry(month)){
+            const ko=currentLang==="ko";
+            el.querySelector("small").textContent+=" · "+(bill.paid?(ko?"취소":"Undo"):(ko?"납부 완료 표시":"Mark paid"));
+            el.onclick=()=>setRentStatus(month,!bill.paid);
+        }else el.onclick=()=>goView("history","Bills");
+    });
 }
 function shortDate(date){
     return new Date(date+"T12:00:00").toLocaleDateString(localeCode(),{month:"short",day:"numeric"});
@@ -202,12 +228,13 @@ function paintDashboard(records,totals,left,repayments){
     const sorted=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
     ledger("recentRows",sorted.slice(0,4));
     paintBills();
-    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>[o.value,o.text]),...expenseChildren().map(([key])=>[key,"↳ "+expenseLabel(key)])]);
+    chooseOptions(ui("historyCategory"),[["",label("categories")],...Array.from(ui("fCategory").options,o=>
+        [[o.value,o.text],...(categoryGroups()[o.value]||[]).map(([key])=>[key,"↳ "+expenseLabel(key)])]).flat()]);
     chooseOptions(ui("order"),[["latest",label("latest")],["largest",label("largest")]]);
     if(sectionName==="history"){
         const query=ui("searchInput").value.toLowerCase().trim(),cat=ui("historyCategory").value;
         if(ui("order").value==="largest")sorted.sort((a,b)=>b.amount-a.amount);
-        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat||r.subcategory===cat||(cat==="Expenses"&&r.category==="Travel"))&&
+        ledger("historyRows",sorted.filter(r=>(!cat||r.category===cat||r.subcategory===cat)&&
             [r.name,bankOf(r),institution(bankOf(r)),expenseLabel(r.subcategory||r.category),maskedIdentifier(r.metadata?.accountId)].join(" ").toLowerCase().includes(query)));
     }
 }
@@ -281,8 +308,8 @@ function updateBadge(){
     }
     const month=currentMonthStr(),rows=data.filter(row=>row.date.startsWith(month));
     if(rentInfo && currentCurrency==="₩" && new Date().getDate()>=rentInfo.day-(rentInfo.window||0)
-        && !rows.some(row=>row.category==="Bills" && /\brent\b|월세|방세/i.test(row.name))){
-        items.push(["home",ko?"월세 확인":"Check rent",shortDate(month+"-"+String(rentInfo.day).padStart(2,"0"))+" · "+(ko?"이번 달 기록 없음":"No rent entry this month"),()=>view("history","Bills")]);
+        && !hasRentEntry(month) && !paidRentMonths.includes(month)){
+        items.push(["home",ko?"월세 · 납부 완료 표시":"Rent · Mark paid",shortDate(month+"-"+String(rentInfo.day).padStart(2,"0"))+" · "+(ko?"이번 달 기록 없음":"No rent entry this month"),()=>setRentStatus(month,true)]);
     }
     const totals=budgetRows(rows);
     for(const category of ["Expenses","Bills"]){
@@ -322,20 +349,24 @@ function paintAccounts(records){
     const bank=ui("bankFilter").value;
     const list=ui("cardRail"),cards=new Map();
     const ko=currentLang==="ko";
+    for(const source of visibleBanks()){
+        if(bank==="all"||bank===source)cards.set(source,{name:institution(source),bank:source,masks:new Set(),rows:[]});
+    }
     for(const account of getReconciliation().accounts){
         if(!account.owned)continue;
-        const alias=account.aliases.find(a=>bank==="all"||bankOf(a)===bank);
-        if(alias)cards.set(account.id,{name:account.name,bank:bankOf(alias),mask:maskedIdentifier(alias.accountId),rows:[]});
+        for(const alias of account.aliases){
+            const mask=maskedIdentifier(alias.accountId);
+            if(mask)cards.get(bankOf(alias))?.masks.add(mask);
+        }
     }
     for(const row of records){
-        const source=bankOf(row);
-        if(!source)continue;
+        const card=cards.get(bankOf(row));
+        if(!card)continue;
         const mapped=accountFor(row);
         if(mapped&&!mapped.owned)continue;
         const mask=maskedIdentifier(row.metadata?.accountId);
-        const key=mapped?.id||JSON.stringify([source,mask]);
-        if(!cards.has(key)) cards.set(key,{name:institution(source),bank:source,mask,rows:[]});
-        cards.get(key).rows.push(row);
+        if(mask)card.masks.add(mask);
+        card.rows.push(row);
     }
     list.replaceChildren();
     for(const card of cards.values()){
@@ -344,6 +375,7 @@ function paintAccounts(records){
         const color=({"Shinhan":"#2869eb","Shinhan Card":"#2869eb",KB:"#eaad18","Hyundai Card":"#828ba1","T-money":"#bc50a5"})[card.bank]||"var(--mint)";
         tile.style.setProperty("--bank",color);
         const spent=card.rows.reduce((sum,row)=>sum+(["Expenses","Bills","Travel"].includes(row.category)?row.amount:row.category==="Refund"?-row.amount:0),0);
+        card.mask=card.masks.size>1 ? (ko?card.masks.size+"개 계좌":card.masks.size+" linked IDs") : [...card.masks][0];
         const title=card.name.replace(/(?:\d[ .-]*){8,}/g,"••••");
         tile.innerHTML='<strong>'+glyph(card.bank==="T-money"?"Travel":"Debt")+esc(title)+'</strong><small>'+
             esc([card.name!==institution(card.bank)?institution(card.bank):"",privateAmounts?"••••":card.mask].filter(Boolean).join(" · ")||(ko?"계좌번호 미지정":"No linked ID"))+
@@ -351,6 +383,7 @@ function paintAccounts(records){
         tile.onclick=()=>{
             const dialog=ui("bankDialog");
             ui("bankDialogTitle").textContent=title;
+            if(!card.rows.length){goView("history");ui("bankFilter").value=card.bank;render();return;}
             ledger("bankChoices",card.rows.slice().sort((a,b)=>b.date.localeCompare(a.date)));
             ui("bankChoices").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>dialog.close(),{capture:true}));
             dialog.showModal();

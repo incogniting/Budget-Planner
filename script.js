@@ -159,7 +159,7 @@ function applyLanguage() {
     for (const id of ["bankFilter","fBank","eBank"]) {
         const sel=document.getElementById(id), old=sel.value;
         sel.innerHTML=(id==="bankFilter" ? '<option value="all">'+(ko?"전체":"All accounts")+'</option>' : '')+
-            bankNames().map(v=>'<option value="'+v+'">'+(institution(v) || (ko?"미지정":"Unassigned"))+'</option>').join("");
+            (id==="bankFilter"?visibleBanks():["",...visibleBanks()]).map(v=>'<option value="'+v+'">'+(institution(v) || (ko?"미지정":"Unassigned"))+'</option>').join("");
         sel.value=old;
     }
     ["fCategory","eCategory","inboxCategory"].forEach(id => {
@@ -168,16 +168,19 @@ function applyLanguage() {
         sel.innerHTML=["Income","Expenses","Bills","Savings","Debt"].map((v,i)=>`<option value="${v}">${t(["income","expenses","bills","savings","debt"][i])}</option>`).join("");
         sel.innerHTML+=["Travel","Refund","Transfer"].map((v,i)=>`<option value="${v}">${ko?["여행","환불","이체"][i]:v}</option>`).join("");
         if(id==="inboxCategory"){
-            for(const [key] of expenseChildren().slice(1)) sel.add(new Option(t("expenses")+" · "+expenseLabel(key),key));
+            for(const [parent,children] of Object.entries(categoryGroups())){
+                const group=document.createElement("optgroup");
+                group.label=sel.querySelector('[value="'+parent+'"]').text;
+                for(const [key] of children)group.append(new Option(expenseLabel(key),key));
+                sel.append(group);
+            }
+            sel.value=cur;
         }else{
-            sel.querySelector('[value="Travel"]').remove();
-            const sub=document.getElementById(id[0]+"Sub"),saved=sub.value;
-            sub.replaceChildren(new Option(ko?"일반":"General",""),...expenseChildren().map(([key])=>new Option(expenseLabel(key),key)));
-            sub.value=saved;
+            const sub=document.getElementById(id[0]+"Sub");
             sub.previousElementSibling.textContent=ko?"하위 분류":"Subcategory";
             sel.onchange=()=>chooseExpense(id[0],sel.value);
+            chooseExpense(id[0],sub.value||cur||"Expenses");
         }
-        sel.value=cur;
     });
     // Filter
     s("lblFilter",t("filterByMonth")); s("btnFilter",t("apply")); s("btnClearFilter",t("clear"));
@@ -494,7 +497,7 @@ function validateTransaction({
         source
     };
 
-    if (category==="Expenses" && ["Groceries","Food","Shopping","Health","Other"].includes(subcategory)) row.subcategory=subcategory;
+    if (parentCategory(subcategory)===category) row.subcategory=subcategory;
     if (metadata !== undefined) {
         row.metadata = validateTransactionMetadata(metadata, true);
     }
@@ -632,28 +635,41 @@ function validateTransactionMetadata(input, allowMissingAmount = false) {
 }
 
 function institution(v){
-    return ({"Shinhan":"Shinhan Bank","SOL Global":"Shinhan Bank","KB":"KB Kookmin Bank","Wallet":"Apple Wallet"})[v]||v;
+    return ({"Shinhan":"Shinhan Bank","SOL Global":"Shinhan Bank","KB":"KB Kookmin","Wallet":"Apple Wallet"})[v]||v;
 }
-function expenseChildren(){
-    return [["Travel","Travel","교통·여행"],["Groceries","Groceries","식료품"],["Food","Food & dining","외식"],["Shopping","Shopping","쇼핑"],["Health","Health","건강"],["Other","Other","기타"]];
+function categoryGroups(){
+    return {
+        Expenses:[["Groceries","Groceries","식료품"],["Food","Food & dining","외식"],["Shopping","Shopping","쇼핑"],["Health","Health","건강"],["Other","Other expenses","기타 지출"]],
+        Bills:[["Rent","Rent","월세"],["Electricity","Electricity","전기"],["Gas","Gas","가스"],["Phone","Phone","통신비"],["Subscriptions","Subscriptions","구독"],["Insurance","Insurance","보험"],["OtherBills","Other bills","기타 청구서"]],
+        Travel:[["Bus","Bus","버스"],["Subway","Subway","지하철"],["Taxi","Taxi","택시"],["Train","Train","기차"],["Flights","Flights","항공"],["Lodging","Lodging","숙박"],["OtherTravel","Other travel","기타 여행"]]
+    };
+}
+function parentCategory(key){
+    return Object.entries(categoryGroups()).find(([,children])=>children.some(row=>row[0]===key))?.[0];
 }
 function expenseLabel(key){
-    return expenseChildren().find(row=>row[0]===key)?.[currentLang==="ko"?2:1]||"";
+    if(key==="Travel")return currentLang==="ko"?"교통·여행":"Travel";
+    return Object.values(categoryGroups()).flat().find(row=>row[0]===key)?.[currentLang==="ko"?2:1]||"";
 }
 function chooseExpense(prefix,value){
     const cat=document.getElementById(prefix+"Category");
     const sub=document.getElementById(prefix+"Sub");
-    const child=expenseChildren().some(row=>row[0]===value);
-    cat.value=child?"Expenses":value;
-    sub.value=child?value:"";
-    sub.parentElement.hidden=cat.value!=="Expenses";
+    const parent=parentCategory(value);
+    cat.value=parent||value;
+    const choices=categoryGroups()[cat.value]||[];
+    sub.replaceChildren(new Option(currentLang==="ko"?"일반":"General",""),...choices.map(([key])=>new Option(expenseLabel(key),key)));
+    sub.value=parent?value:"";
+    sub.parentElement.hidden=!choices.length;
 }
 function readCategory(prefix){
     const category=document.getElementById(prefix+"Category").value;
     const child=document.getElementById(prefix+"Sub").value;
-    return category==="Expenses"&&child==="Travel"?{category:"Travel"}:
-        {category,subcategory:category==="Expenses"&&child?child:undefined};
+    return {category,subcategory:parentCategory(child)===category?child:undefined};
 }
+function visibleBanks(){
+    return ["Shinhan","Shinhan Card","KB","Hyundai Card","T-money"];
+}
+// Keep legacy sources valid for imports and saved transactions.
 function bankNames() {
     return [
         "",
@@ -681,7 +697,7 @@ function budgetRows(rows){
 
 function exportCSV() {
     if (!data.length) { showToast("No data to export.","error"); return; }
-    const rows=data.map(i=>[csvName(i.name),i.amount,i.subcategory?"Expenses/"+i.subcategory:i.category,i.date,bankOf(i)].join(","));
+    const rows=data.map(i=>[csvName(i.name),i.amount,i.subcategory?i.category+"/"+i.subcategory:i.category,i.date,bankOf(i)].join(","));
     downloadFile(["Name,Amount,Category,Date,Bank",...rows].join("\n"),"budget-export.csv","text/csv");
     showToast(t("toastExported"));
 }
@@ -925,7 +941,8 @@ function openEdit(id) {
     const item=data.find(i=>String(i.id)===String(id)); if (!item) return;
     editingId=String(id);
     document.getElementById("payRow").hidden=item.category!=="Debt";
-    document.getElementById("eBank").value=bankOf(item);
+    const editBank=document.getElementById("eBank");
+    editBank.value=visibleBanks().includes(bankOf(item))?bankOf(item):"";
     document.getElementById("eName").value=item.name; document.getElementById("eAmount").value=item.amount;
     chooseExpense("e",item.subcategory||item.category); document.getElementById("eDate").value=(item.date||"").slice(0,10);
     document.getElementById("editErr").style.display="none";
@@ -948,7 +965,7 @@ function saveEdit() {
             showErr(errEl,"Remove payments before changing the debt category."); return;
         }
         if (date !== item.date) delete item.billingDay;
-        data[idx]={...item,name,amount,category,subcategory,date,source:document.getElementById("eBank").value}; save(); render();
+        data[idx]={...item,name,amount,category,subcategory,date,source:document.getElementById("eBank").value||(!visibleBanks().includes(bankOf(item))?item.source:"")}; save(); render();
     }
     closeEdit(); showToast(t("toastSaved"));
 }

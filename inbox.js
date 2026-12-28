@@ -1014,7 +1014,7 @@ async function loadCapture() {
         const recorded = data.some(row =>
             row.category === "Bills" &&
             row.date.slice(0, 7) === date.slice(0, 7) &&
-            /\brent\b|월세|방세/i.test(row.name)
+            (row.subcategory === "Rent" || /\brent\b|월세|방세/i.test(row.name))
         );
 
         if (recorded || candidates.length) {
@@ -1680,8 +1680,8 @@ if (choice.action === "cancel") {
 
             } else {
                 const selected = inboxField("inboxCategory").value;
-                const subcategory = ["Groceries","Food","Shopping","Health","Other"].includes(selected) ? selected : undefined;
-                const category = subcategory ? "Expenses" : selected;
+                const category = parentCategory(selected) || selected;
+                const subcategory = category === selected ? undefined : selected;
 
                 const row = validateTransaction({
                     id,
