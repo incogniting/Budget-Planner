@@ -55,29 +55,29 @@
         <!-- LOGIN FORM -->
         <div id="loginForm">
             <div class="field">
-                <label id="lblLoginUser">Username</label>
-                <input type="text" id="loginUser" name="loginUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your username" onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
+                <label for="loginUser" id="lblLoginUser">Username</label>
+                <input type="text" id="loginUser" enterkeyhint="next" name="loginUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your username" onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
             </div>
             <div class="field">
-                <label id="lblLoginPass">Password</label>
+                <label for="loginPass" id="lblLoginPass">Password</label>
                 <div class="pass-wrap">
-                    <input type="password" id="loginPass" name="loginPass" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your password" onkeydown="if(event.key==='Enter')login()">
+                    <input type="password" id="loginPass" enterkeyhint="go" name="loginPass" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter your password" onkeydown="if(event.key==='Enter')login()">
                     <button type="button" class="eye-btn" aria-controls="loginPass" aria-label="Show password" aria-pressed="false">
                         <svg aria-hidden="true" class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M2 2L22 22"/></svg>
                     </button>
                 </div>
             </div>
-            <div class="form-err" id="loginErr"></div>
+            <div role="alert" class="form-err" id="loginErr"></div>
             <button class="btn-auth" id="btnLogin" onclick="login()">Login</button>
         </div>
         <!-- REGISTER FORM -->
         <div id="registerForm" style="display:none">
             <div class="field">
-                <label id="lblRegUser">Username</label>
-                <input type="text" id="regUser" name="regUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Choose a username">
+                <label for="regUser" id="lblRegUser">Username</label>
+                <input type="text" id="regUser" enterkeyhint="next" name="regUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Choose a username">
             </div>
             <div class="field">
-                <label id="lblRegPass">Password</label>
+                <label for="regPass" id="lblRegPass">Password</label>
                 <div class="pass-wrap">
                     <input type="password" id="regPass" aria-describedby="passwordHint" name="regPass" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Choose a password">
                     <button type="button" class="eye-btn" aria-controls="regPass" aria-label="Show password" aria-pressed="false">
@@ -86,16 +86,16 @@
                 </div>
             </div>
             <div class="field">
-                <label id="lblRegPass2">Confirm Password</label>
+                <label for="regPass2" id="lblRegPass2">Confirm Password</label>
                 <div class="pass-wrap">
-                    <input type="password" id="regPass2" name="regPass2" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Repeat your password">
+                    <input type="password" id="regPass2" enterkeyhint="go" name="regPass2" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Repeat your password">
                     <button type="button" class="eye-btn" aria-controls="regPass2" aria-label="Show password" aria-pressed="false">
                         <svg aria-hidden="true" class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M2 2L22 22"/></svg>
                     </button>
                 </div>
             </div>
             <p id="passwordHint" class="password-hint"></p>
-            <div class="form-err" id="registerErr"></div>
+            <div role="alert" class="form-err" id="registerErr"></div>
             <button class="btn-auth" id="btnRegister" onclick="register()">Create Account</button>
         </div>
         <div class="auth-links">
@@ -118,7 +118,7 @@
     <main class="workspace">
         <div class="mobileBrand"><div class="brand"><i></i>BudgetPlanner</div></div>
         <div class="topline">
-            <button class="period" id="period" aria-haspopup="dialog"><span id="periodTitle"></span><i data-icon="down"></i></button>
+            <button class="period" id="period" aria-haspopup="dialog"><span><span id="periodTitle"></span><small id="periodDates"></small></span><i data-icon="down"></i></button>
             <div class="bankPick"><select id="bankFilter" onchange="document.getElementById('fBank').value=this.value==='all'?'':this.value;render()"><option value="all">All accounts</option></select><i data-icon="down"></i></div>
             <button id="bell" aria-label="Notifications" aria-haspopup="dialog" onclick="openNotices()"><i data-icon="bell"></i><span id="badge" hidden></span></button>
             <button class="primary" id="newEntry" onclick="newEntry()"><i data-icon="plus"></i><span data-label="add"></span></button>
@@ -143,9 +143,17 @@
             </div>
         </section>
         <section id="analyticsView" hidden>
+            <div id="analysisDates">
+                <div role="group" aria-label="Analytics period">
+                    <button data-grain="year">Year</button><button data-grain="month">Month</button><button data-grain="day">Day</button>
+                </div>
+                <select id="analysisYear" aria-label="Year" hidden></select>
+                <input id="analysisDay" type="date" aria-label="Day" hidden>
+            </div>
+            <section id="cycleInsights" aria-label="Period insights"></section>
             <div class="panelHead trendHeader"><h2 data-label="trends"></h2><span id="trendRange"></span></div>
             <div id="trendGrid"></div>
-            <details id="moreStats"><summary data-label="moreStats"></summary>
+            <div id="moreStats" hidden>
     <section class="bank-strip">
 
         <div><span id="travelLabel">Travel · included in expenses</span><strong id="travelTotal"></strong></div>
@@ -229,13 +237,13 @@
             <div class="comp-legend" id="compLegend"></div>
         </div>
         <div id="comparisonChart"></div>
-    </div></details>
+    </div></div>
 
 
         </section>
         <section class="panel" id="historyView" hidden>
             <h2 data-label="history"></h2>
-            <div class="historyTools"><input type="search" id="searchInput" class="search-input" placeholder="Search entries…"><select id="historyCategory" aria-label="Category"></select><select id="order" aria-label="Sort"></select></div>
+            <div class="historyDay"><label for="historyDate" id="dayLabel">Find a day</label><input id="historyDate" type="date"><button class="link" id="clearDay" type="button">Clear</button></div><div class="historyTools"><input type="search" id="searchInput" class="search-input" placeholder="Search entries…"><select id="historyCategory" aria-label="Category"></select><select id="order" aria-label="Sort"></select></div>
             <div id="historyRows"></div>
         </section>
         <section id="profileView" hidden>
@@ -337,7 +345,7 @@
                 <button class="btn-add" id="btnAddItem" onclick="addItem()">+ Add Item</button>
             </div>
         </div>
-        <div class="form-err" id="formErr"></div>
+        <div role="alert" class="form-err" id="formErr"></div>
     </div>
 
 
@@ -360,7 +368,7 @@
         </div><div class="field" hidden><label for="eSub">Subcategory</label><select id="eSub"></select></div>
         <div class="field"><label id="lblEDate">Date</label><input type="date" id="eDate" aria-label="Date"></div>
         <div class="editTools"><button type="button" class="link" id="removeRow" data-label="remove"></button><button type="button" class="link" id="payRow" data-label="payments"></button></div>
-        <div class="form-err" id="editErr" role="alert"></div>
+        <div role="alert" class="form-err" id="editErr" role="alert"></div>
         <div class="mrow">
             <button class="btn-save"   id="btnSaveEdit"   onclick="saveEdit()">Save Changes</button>
             <button class="btn-cancel" id="btnCancelEdit" onclick="closeEdit()">Cancel</button>
@@ -385,7 +393,7 @@
             <label>Note <span style="opacity:.55;font-weight:400">(optional)</span></label>
             <input type="text" id="payDebtNote" placeholder="e.g. Monthly installment" maxlength="60" aria-label="Note">
         </div>
-        <div class="form-err" id="payDebtErr" role="alert"></div>
+        <div role="alert" class="form-err" id="payDebtErr" role="alert"></div>
         <div class="mrow">
             <button class="btn-save" onclick="savePayDebt()">💳 Record Payment</button>
             <button class="btn-cancel" onclick="closePayDebt()">Close</button>
@@ -442,28 +450,8 @@
                     </div>
                 </div>
                 <div class="settings-section">
-                    <div class="settings-label" id="lblBudgetGoals">Monthly Budget Goals</div>
-                    <div class="goals-grid">
-                        <div class="field"><label id="lblGoalIncome">Income Goal</label><input type="number" id="goal_input_income" min="0" step="1000" placeholder="0"></div>
-                        <div class="field"><label id="lblGoalExpenses">Expenses Goal</label><input type="number" id="goal_input_expenses" min="0" step="1000" placeholder="0"></div>
-                        <div class="field"><label id="lblGoalBills">Bills Goal</label><input type="number" id="goal_input_bills" min="0" step="1000" placeholder="0"></div>
-                        <div class="field"><label id="lblGoalSavings">Savings Goal</label><input type="number" id="goal_input_savings" min="0" step="1000" placeholder="0"></div>
-                        <div class="field"><label id="lblGoalDebt">Debt Goal</label><input type="number" id="goal_input_debt" min="0" step="1000" placeholder="0"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Right column: Savings Goals -->
-            <div>
-                <div class="settings-section">
-                    <div class="settings-label" id="lblSavingsGoalsTitle">Savings Goals</div>
-                    <div id="savingsGoalsList" class="savings-goals-list"></div>
-                    <div class="sgoal-add-form">
-                        <div class="field"><input type="text"   id="newGoalName"    placeholder="Goal Name"></div>
-                        <div class="field"><input type="number" id="newGoalTarget"  placeholder="Target Amount" min="1" step="1000"></div>
-                        <div class="field"><input type="number" id="newGoalCurrent" placeholder="Saved So Far"  min="0" step="1000"></div>
-                        <button class="btn-add" id="btnAddSavingsGoal" onclick="addSavingsGoal()" style="width:100%;margin-top:4px">+ Add Goal</button>
-                    </div>
+                    <label for="cycleDay" class="settings-label" id="cycleLabel">Budget start day</label>
+                    <select id="cycleDay" class="settings-select"></select>
                 </div>
             </div>
         </div><!-- end settings-grid -->
@@ -600,8 +588,8 @@
         <div class="field">
             <label for="mappingType">Account type</label>
             <select id="mappingType">
-                <option value="bank">Bank account</option>
-                <option value="card">Credit or debit card</option>
+                <option value="bank">Bank or card</option>
+                <option hidden value="card">Bank or card</option>
                 <option value="wallet">Digital wallet</option>
                 <option value="transit">Transit card</option>
             </select>

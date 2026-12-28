@@ -159,7 +159,7 @@ function applyLanguage() {
     for (const id of ["bankFilter","fBank","eBank"]) {
         const sel=document.getElementById(id), old=sel.value;
         sel.innerHTML=(id==="bankFilter" ? '<option value="all">'+(ko?"전체":"All accounts")+'</option>' : '')+
-            (id==="bankFilter"?visibleBanks():["",...visibleBanks()]).map(v=>'<option value="'+v+'">'+(institution(v) || (ko?"미지정":"Unassigned"))+'</option>').join("");
+            (id==="bankFilter"?reportBanks():["",...visibleBanks()]).map(v=>'<option value="'+v+'">'+((id==="bankFilter"?reportBankName(v):institution(v)) || (ko?"미지정":"Unassigned"))+'</option>').join("");
         sel.value=old;
     }
     ["fCategory","eCategory","inboxCategory"].forEach(id => {
@@ -666,6 +666,12 @@ function readCategory(prefix){
     const child=document.getElementById(prefix+"Sub").value;
     return {category,subcategory:parentCategory(child)===category?child:undefined};
 }
+function bankGroup(row){
+    const source=bankOf(row);
+    return source==="Shinhan Card"?"Shinhan":source;
+}
+function reportBanks(){return visibleBanks().filter(v=>v!=="Shinhan Card")}
+function reportBankName(v){return v==="Shinhan"?"Shinhan":institution(v)}
 function visibleBanks(){
     return ["Shinhan","Shinhan Card","KB","Hyundai Card","T-money"];
 }
@@ -1029,10 +1035,28 @@ function closePayDebt() { document.getElementById("payDebtModal").classList.remo
 // ════════════════════════════════════════════
 //  SEARCH & FILTER & SORT
 // ════════════════════════════════════════════
+// Civil dates stay unchanged. A report is keyed by the month in which it starts.
+function monthShift(month,offset){
+    const d=new Date(month+"-01T12:00:00");
+    d.setMonth(d.getMonth()+offset);
+    return String(d.getFullYear()).padStart(4,"0")+"-"+String(d.getMonth()+1).padStart(2,"0");
+}
+function reportMonth(date){
+    return +date.slice(8,10)<cycleDay ? monthShift(date.slice(0,7),-1) : date.slice(0,7);
+}
+function reportStart(month){return month+"-"+String(cycleDay).padStart(2,"0")}
+function reportEnd(month){
+    return cycleDay===1 ? month+"-"+new Date(+month.slice(0,4),+month.slice(5),0).getDate()
+        : monthShift(month,1)+"-"+String(cycleDay-1).padStart(2,"0");
+}
+function matchesReport(date){
+    if(typeof sectionName==="undefined"||sectionName!=="analytics")return !currentFilter||reportMonth(date)===currentFilter;
+    return !analyticsPeriod()||analyticsKey(date)===analyticsPeriod();
+}
 function render() {
     const bank=document.getElementById("bankFilter").value;
-    const account=bank==="all"?data:data.filter(row=>bankOf(row)===bank);
-    let display=currentFilter?account.filter(i=>i.date.slice(0,7)===currentFilter):[...account];
+    const account=bank==="all"?data:data.filter(row=>bankGroup(row)===bank);
+    let display=account.filter(i=>matchesReport(i.date));
     for(const group of ["Travel","Refund"]){
         const sum=display.filter(i=>i.category===group).reduce((n,i)=>n+i.amount,0);
         document.getElementById(group.toLowerCase()+"Total").textContent=currentCurrency+fmt(sum);
@@ -1059,7 +1083,7 @@ function render() {
     document.getElementById("savingsCount").textContent=cnt(counts.Savings);
     document.getElementById("debtCount").textContent=cnt(counts.Debt);
 
-    const repayments=account.flatMap(item=>item.category==="Debt"?(debtPayments[item.id]||[]).filter(p=>!currentFilter || p.date.slice(0,7)===currentFilter):[]);
+    const repayments=account.flatMap(item=>item.category==="Debt"?(debtPayments[item.id]||[]).filter(p=>matchesReport(p.date)):[]);
     const debtPaid=repayments.reduce((n,p)=>n+p.amount,0);
     const left=totals.Income-(totals.Expenses+totals.Bills+totals.Savings+debtPaid);
     document.getElementById("amountLeft").textContent=fmt(Math.abs(left));
@@ -1080,6 +1104,7 @@ function render() {
         } else { ind.style.display="none"; }
     });
 
+    if(document.getElementById("moreStats")?.hidden)return;
     renderBars(totals, debtPaid); renderDonut({...totals,Expenses:Math.max(0,totals.Expenses)});
     const trends=budgetRows(account);
     renderComparison(trends); renderInsights(totals,trends);
@@ -1141,7 +1166,7 @@ function renderComparison(rows=budgetRows(data)) {
     const colors={Income:"#22d3a5",Expenses:"#f97316",Bills:"#8b5cf6",Savings:"#3b82f6",Debt:"#ef4444"};
     const thisD={}, lastD={};
     cats.forEach(c=>{ thisD[c]=0; lastD[c]=0; });
-    rows.forEach(i=>{ if(i.date.slice(0,7)===thisM) thisD[i.category]+=i.amount; if(i.date.slice(0,7)===lastM) lastD[i.category]+=i.amount; });
+    rows.forEach(i=>{ if(reportMonth(i.date)===thisM) thisD[i.category]+=i.amount; if(reportMonth(i.date)===lastM) lastD[i.category]+=i.amount; });
     const base=Math.max(...cats.map(c=>Math.max(thisD[c],lastD[c])),1);
     const container=document.getElementById("comparisonChart"); if (!container) return;
     container.innerHTML=cats.map((cat,i)=>{
@@ -1174,7 +1199,7 @@ function renderInsights(totals,rows=budgetRows(data)) {
     const savRate=totals.Income>0?Math.round((totals.Savings/totals.Income)*100):0;
     const savColor=savRate>=20?"#22d3a5":savRate>=10?"#f97316":"#ef4444";
     const thisM=currentFilter;
-    const biggest=rows.filter(i=>i.category==="Expenses"&&i.amount>0&&(!thisM||i.date.slice(0,7)===thisM)).sort((a,b)=>b.amount-a.amount)[0];
+    const biggest=rows.filter(i=>i.category==="Expenses"&&i.amount>0&&(!thisM||reportMonth(i.date)===thisM)).sort((a,b)=>b.amount-a.amount)[0];
     const s=(id,h)=>{ const el=document.getElementById(id); if(el) el.innerHTML=h; };
     s("insightSavRate",`<span style="color:${savColor};font-size:22px;font-weight:700">${savRate}%</span>`);
     s("insightBiggest",biggest?`<span style="font-size:13px;font-weight:600">${esc(biggest.name)}<br><span style="color:var(--muted)">${currentCurrency}${fmt(biggest.amount)}</span></span>`:`<span style="color:var(--muted);font-size:13px">–</span>`);
@@ -1228,6 +1253,11 @@ applyFont(currentFont);
 
 function openSettings() {
     selectedFont = currentFont;
+    const picker=document.getElementById("cycleDay");
+    document.getElementById("cycleLabel").textContent=currentLang==="ko"?"예산 시작일":"Budget start day";
+    picker.replaceChildren(...Array.from({length:28},(_,i)=>new Option(
+        currentLang==="ko"?"매월 "+(i+1)+"일":i===0?"1 · Calendar month":"Day "+(i+1)+" of each month",i+1)));
+    picker.value=cycleDay;
     ["Income","Expenses","Bills","Savings","Debt"].forEach(c=>{
         const el=document.getElementById("goal_input_"+c.toLowerCase()); if(el) el.value=budgetGoals[c]||"";
     });
@@ -1257,11 +1287,13 @@ async function saveSettingsModal() {
             goalsChanged=true;
         }
     }
-    if(!goalsChanged && currency===currentCurrency && lang===currentLang &&
+    const day=validStartDay(Number(document.getElementById("cycleDay").value));
+    if(day===cycleDay && !goalsChanged && currency===currentCurrency && lang===currentLang &&
         theme===currentTheme && selectedFont===currentFont){
         closeSettings();
         return;
     }
+    if(day!==cycleDay){cycleDay=day;currentFilter=reportMonth(today());document.getElementById("historyDate").value="";}
     budgetGoals=goals;
     if(currency!==currentCurrency){
         currentCurrency=currency;
@@ -1440,6 +1472,15 @@ function setPasswordVisibility(btn, visible) {
     const action = currentLang === "ko" ? (visible ? "숨기기" : "보기") : (visible ? "Hide" : "Show");
     btn.setAttribute("aria-pressed", String(visible));
     btn.setAttribute("aria-label", currentLang === "ko" ? "비밀번호 " + action : action + " password");
+}
+
+for(const [id,next] of [["regUser","regPass"],["regPass","regPass2"],["regPass2",null]]){
+    document.getElementById(id).onkeydown=event=>{
+        if(event.key!=="Enter"||event.isComposing)return;
+        event.preventDefault();
+        if(next)document.getElementById(next).focus();
+        else register();
+    };
 }
 
 function hidePasswords() {

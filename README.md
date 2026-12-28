@@ -1,19 +1,55 @@
 # Budget Planner
 
-A personal budget dashboard for tracking spending across Korean banks, cards and transit. See what’s left this month, check upcoming bills and compare six months of spending. Start with a local browser profile and add encrypted sync or iPhone alerts when you need them.
+A personal budget dashboard for tracking spending across Korean banks, cards and transit. Track spending by day, budget month or calendar year. Use the web app on iPhone, Android or desktop. The hosted multi-user edition gives each user a separate encrypted budget.
 
-**[Quick start](#quick-start) · [Screenshots](#screenshots) · [iPhone alerts](#iphone-alerts) · [Backups](#backups-and-recovery) · [Development](#development)**
+**[Phone setup](#phone-setup) · [Analytics](#analytics) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [iPhone alerts](#iphone-alerts) · [Backups](#backups-and-recovery) · [Development](#development)**
 
 ![Light dashboard showing the monthly balance, spending by bank, recent purchases and paid rent](docs/dashboard.png)
 
 ## What you can do
 
-- **Plan a month.** Set spending targets and savings goals, carry recurring entries forward and track debt repayments. Mark rent paid without entering a second expense.
-- **Compare accounts.** Filter activity by Shinhan Bank, Shinhan Card, KB Kookmin, Hyundai Card or T-money. Link masked identifiers without entering a full account number.
+- **Plan a month.** Choose when your budget month begins, carry recurring entries forward and track debt repayments. Mark rent paid without entering a second expense.
+- **Compare accounts.** Filter activity by Shinhan (bank and card together), KB Kookmin, Hyundai Card or T-money. Link masked identifiers without entering a full account number.
 - **Find a transaction.** Search history by merchant or bank and filter by category. Separate groceries from dining, rent from utilities, and transit from other travel costs.
 - **Understand the totals.** Travel counts once in spending. Refunds reduce spending. Transfers between your own accounts are excluded from income and expenses.
 
 The dashboard calculates available funds from your budget entries. Account cards show **net spending** for the selected period. Budget Planner does not sign in to a bank or fetch live account balances.
+
+## Phone setup
+
+Open the **shared multi-user website** supplied by your host. The GitHub repository contains the source code. Personal deployments and the shared site have separate accounts. Use the same website on every device.
+
+| Feature | iPhone | Android |
+| --- | --- | --- |
+| Home Screen access, manual entries and analytics | Yes | Yes |
+| Encrypted sync on the shared site | Yes | Yes |
+| Capture bank notifications on this phone | Shortcuts and Scriptable, where supported | No Android sender included |
+
+### iPhone
+
+1. Open the shared site in Safari. Tap **Share → Add to Home Screen**, turn on **Open as Web App** if shown, then tap **Add**. See [Apple’s guide](https://support.apple.com/guide/iphone/iphea86e5236/ios).
+2. Launch the icon. Tap **Register** and choose a username and a unique password of at least 12 characters. If you already registered on the shared site, sign in instead.
+3. Tap **+** to add a transaction. For automatic capture, follow [iPhone alerts](#iphone-alerts).
+
+### Android
+
+1. Open the same site in Chrome. Tap **⋮ → Install and create shortcut → Install**. Some versions show **Add to Home screen** or **Create shortcut**. You can also use a browser bookmark. See [Chrome’s guide](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en).
+2. Launch the icon. Register once or sign in with your existing shared-site username and password. Check **Profile** for sync status.
+3. Tap **+** and enter the amount, description, category, date and bank. Save and check **History**. Chrome cannot read other apps’ bank alerts through this dashboard. If you already capture alerts on an iPhone, recorded transactions can sync to Android through the same account.
+
+Keep your password safe. There is no password reset. Before switching devices, verify sync and save an encrypted backup. For a personal deployment, enable cloud sync from the original browser profile before signing in elsewhere.
+
+## Analytics
+
+Choose **Analytics**, select a bank or all accounts, and use the period controls. The balance, category totals and charts follow the selection. Each graph compares six consecutive periods ending with the selected one. Expand a graph for exact values.
+
+| Control | What it includes |
+| --- | --- |
+| **Year** | Choose a calendar year, January 1 through December 31. |
+| **Month** | Tap the month heading and select a budget month. With a start day of 10, December includes December 10 through January 9. |
+| **Day** | Pick an exact calendar date. The chart includes that day and the previous five days. |
+
+Change **Profile → Settings → Budget start day** to match payday. Choose **1** for calendar months. This changes reports without moving transaction dates. Use **History → Find a day** to inspect individual entries.
 
 ## Quick start
 
@@ -49,6 +85,17 @@ All screenshots use fictional records. The interface supports English and Korean
 ## iPhone alerts
 
 The optional [BP2 setup](cloud/encryption.md) uses Shortcuts and Scriptable to process supported Korean won notifications on the phone. The sender encrypts the transaction before posting it to a private Cloudflare Worker.
+
+### Configure the shared site
+
+1. Install [Scriptable](https://scriptable.app/). In Budget Planner, open the bell → **End-to-end encryption → Copy iPhone script**. Paste into a new Scriptable script named **Budget Seal**.
+2. In Shortcuts, create a personal automation for notifications from your banking apps if that trigger is available. Choose **Run Immediately**. For bank SMS, use a Message trigger restricted to a trusted sender.
+3. Add a Dictionary with two text fields. Set `source` to the app name and `text` to the notification title and body on separate lines. For SMS use the bank name and message body. Select the trigger variables so each run uses the new alert.
+4. Convert the dictionary to JSON text and pass it as the Text input of Scriptable’s **Run saved script → Budget Seal**. Turn off **Show When Run** and **Open When Run**. Stop if the script result does not begin with `BP2`.
+5. In **Profile → Account & iPhone setup**, copy your inbox URL and Authorization value. In Shortcuts add **Get Contents of URL** with that URL, method **POST**, header `Authorization` set to the full copied value, and JSON body containing only `sealed` set to **Script Result**. Keep the credentials and shortcut private.
+6. Verify one alert appears once in History or the inbox. Check locked-screen behavior on your own phone. The trigger and permissions depend on your device.
+
+### How alerts are processed
 
 1. **Capture.** Shortcuts passes the app name and alert text to the Budget Seal script.
 2. **Queue.** The Worker holds encrypted alerts for up to **24 hours**. A successful submission means the alert is queued.
