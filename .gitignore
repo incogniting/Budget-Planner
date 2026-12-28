@@ -67,3 +67,5 @@ secrets.json
 /cloud/**/.wrangler/
 /cloud/**/.dev.vars*
 /cloud/**/.env*
+/cloud/wrangler.friends.jsonc
+Invitation-*.txt
