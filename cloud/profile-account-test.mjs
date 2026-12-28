@@ -49,7 +49,7 @@ const kb = {
     aliases: [
         {
             source: "KB",
-            accountId: "005901-**-***897"
+            accountId: "999000-**-***111"
         }
     ]
 };
@@ -142,7 +142,7 @@ test("Full account number rejected", () => {
             ...kb,
             aliases: [{
                 source: "KB",
-                accountId: "005901123456897"
+                accountId: "999000123456111"
             }]
         })
     );
@@ -188,7 +188,7 @@ test("Distinct accounts accepted", () => {
 test("Correct KB account resolution", () => {
     const account = context.resolveMappedAccount(
         "KB",
-        "005901-**-***897"
+        "999000-**-***111"
     );
 
     assert.equal(account.id, kb.id);
@@ -283,7 +283,7 @@ test("Conflicting account update rejected without mutation", () => {
 
 test("Only visible ends retained, including leading zeros", () => {
     const mask = context.maskedIdentifier;
-    assert.equal(mask("005901-**-***897"), "005-****-897");
+    assert.equal(mask("999000-**-***111"), "999-****-111");
     assert.equal(mask("1234-****-****-5678"), "123-****-5678");
     assert.equal(mask("001-•••-0004"), "001-****-0004");
     assert.equal(mask("****1234"), "****1234");
@@ -291,16 +291,16 @@ test("Only visible ends retained, including leading zeros", () => {
 });
 
 test("Equivalent masked aliases cannot claim another account", () => {
-    const input = {...kb, aliases:[{source:"KB",accountId:"005****897"}]};
+    const input = {...kb, aliases:[{source:"KB",accountId:"999****111"}]};
     assert.throws(() => context.prepareMapping(input,[kb]));
-    assert.equal(context.prepareMapping(input, [kb], kb.id).aliases[0].accountId, "005-****-897");
-    assert.throws(() => context.prepareMapping({...input,name:"005-12345-6789"}, []));
-    assert.equal(context.prepareMapping(input, []).aliases[0].accountId,"005-****-897");
+    assert.equal(context.prepareMapping(input, [kb], kb.id).aliases[0].accountId, "999-****-111");
+    assert.throws(() => context.prepareMapping({...input,name:"999-12345-6789"}, []));
+    assert.equal(context.prepareMapping(input, []).aliases[0].accountId,"999-****-111");
 });
 
 test("Ambiguous older aliases are not resolved to the first account", () => {
-    currentState = state([kb, {...kb,id:"second",aliases:[{source:"KB",accountId:"005222-**-897"}]}]);
-    assert.equal(context.resolveMappedAccount("KB","005-****-897"),null);
+    currentState = state([kb, {...kb,id:"second",aliases:[{source:"KB",accountId:"999222-**-111"}]}]);
+    assert.equal(context.resolveMappedAccount("KB","999-****-111"),null);
 });
 
 console.log("\nAll 24 profile account tests passed.");
