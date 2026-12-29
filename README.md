@@ -58,7 +58,7 @@ Under **Profile → Settings → Payday (optional)**, leave **Off · Calendar mo
 For a local demo, use Git, Python 3 and a modern browser. No JavaScript build step is needed for the basic dashboard.
 
 ```sh
-git clone https://github.com/deurai000/Budget-Planner.git
+git clone https://github.com/incogniting/Budget-Planner.git
 cd Budget-Planner
 python -m http.server 8000 --bind 127.0.0.1
 ```
